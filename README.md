@@ -1,0 +1,71 @@
+# Gracia Monitor
+
+Native macOS app (SwiftUI main window + menu bar) for read-only monitoring of Gracia Orchestrator training segments, dataset groups, datasets, and alignments.
+
+Нативное macOS-приложение (SwiftUI: основное окно + menu bar) для read-only мониторинга тренировочных сегментов, групп, датасетов и элайнментов в Gracia Orchestrator.
+
+## Install / Установка
+
+1. Download the latest `.dmg` from [Releases](https://github.com/ErikRikka/gracia-monitor/releases/latest).
+2. Open the `.dmg` and drag **Gracia Monitor** into **Applications**.
+3. First launch (ad-hoc signed app without Apple Developer notarization):
+   - Either open **System Settings -> Privacy & Security -> Open Anyway**,
+   - Or run once in Terminal:
+     ```bash
+     xattr -cr "/Applications/Gracia Monitor.app"
+     ```
+4. Launch **Gracia Monitor** from Applications or Spotlight and sign in with your own `gracia.ai` account inside the built-in login window. Session cookies are stored locally in your macOS Keychain.
+
+---
+
+1. Скачайте свежий `.dmg` со страницы [Releases](https://github.com/ErikRikka/gracia-monitor/releases/latest).
+2. Откройте `.dmg` и перетащите **Gracia Monitor** в папку **Applications**.
+3. Первый запуск (приложение подписано ad-hoc без нотаризации Apple):
+   - Откройте **Системные настройки -> Конфиденциальность и безопасность -> Всё равно открыть**,
+   - Либо один раз выполните в Терминале:
+     ```bash
+     xattr -cr "/Applications/Gracia Monitor.app"
+     ```
+4. Запустите **Gracia Monitor** из Applications или Spotlight и войдите в свой аккаунт `gracia.ai` через встроенное окно. Куки сессии хранятся только локально в вашем macOS Keychain.
+
+## Features / Возможности
+
+- Read-only monitoring via `https://market.gracia.ai` (no write operations, no internal URLs).
+- Embedded `WKWebView` sign-in with Keychain cookie storage and automatic single-flight session refresh on `401` / `403`.
+- Auto-refresh every 15 / 20 / 30 seconds (or paused) plus manual refresh.
+- Views: By Group, By Status, Datasets & Alignments (for selected group).
+- Filters: Only mine, Cancelled, group picker, status legend pills, search across names, alignments, comments, and local notes.
+- Retry-aware chunk deduplication (`retryRootSegmentId` / `attemptNumber`) and effective parent status detection.
+- Optional per-card local notes with amber border (`UserDefaults`).
+- Organization credits (`AVAIL` / `HELD`) in the header and menu bar.
+- Native macOS notifications only on transitions to `FAILED` or `SUCCESSFUL`.
+- Clicking any card or notification opens the segment / dataset / alignment / group in Google Chrome (falls back to default browser).
+- Switchable UI language: Auto (system), Russian, English.
+
+## Over-the-Air Updates / Обновления по воздуху
+
+The app checks [GitHub Releases](https://github.com/ErikRikka/gracia-monitor/releases/latest) automatically on launch and every 6 hours, or manually via **Gracia Monitor -> Check for Updates...** (or the gear/user menu).
+
+When an update is available, clicking **Update** downloads `Gracia-Monitor-macos-universal.zip`, verifies its SHA-256 checksum against `checksums.txt` and its code signature, swaps the `.app` bundle in place, and relaunches.
+
+Note: because builds are ad-hoc signed, macOS may occasionally ask once to allow Keychain access again after an update.
+
+## Build & Release / Сборка и релиз
+
+Requirements: macOS 14+, Swift CommandLineTools (full `Xcode.app` is not required).
+
+```bash
+swift test
+chmod +x scripts/build-app.sh scripts/install-local.sh scripts/release.sh
+./scripts/build-app.sh
+./scripts/install-local.sh
+```
+
+Publish a new version (versioning: major `+1`, feature `+0.1`, fix `+0.01`):
+
+```bash
+# commit changes first, then:
+./scripts/release.sh 1.1
+```
+
+This updates `VERSION`, runs `swift test`, builds the universal `.app` / `.dmg` / OTA `.zip` / `checksums.txt`, tags `v1.1`, pushes to GitHub, and creates the GitHub Release so all colleagues receive the update automatically.
