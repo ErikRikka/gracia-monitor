@@ -27,6 +27,38 @@ struct GraciaMonitorApp: App {
                     Task { await updateManager.checkManually(language: store.lang) }
                 }
             }
+            CommandMenu(store.lang == .ru ? "Вид" : "View") {
+                Button(store.lang == .ru ? "Обновить" : "Refresh") {
+                    Task { await store.refreshNow() }
+                }
+                .keyboardShortcut("r", modifiers: .command)
+
+                Divider()
+
+                Button(ViewMode.monitor.title(in: store.lang)) {
+                    store.viewMode = .monitor
+                }
+                .keyboardShortcut("1", modifiers: .command)
+
+                Button(ViewMode.datasets.title(in: store.lang)) {
+                    store.viewMode = .datasets
+                }
+                .keyboardShortcut("2", modifiers: .command)
+
+                Button(ViewMode.alerts.title(in: store.lang)) {
+                    store.viewMode = .alerts
+                }
+                .keyboardShortcut("3", modifiers: .command)
+
+                Divider()
+
+                Button(store.displayLayout == .table
+                    ? (store.lang == .ru ? "Показать карточки" : "Show Cards")
+                    : (store.lang == .ru ? "Показать таблицу" : "Show Table")) {
+                    store.displayLayout = (store.displayLayout == .table) ? .cards : .table
+                }
+                .keyboardShortcut("t", modifiers: .command)
+            }
         }
 
         MenuBarExtra {

@@ -63,6 +63,10 @@ public enum L10n {
         lang == .ru ? "В пуле ожидания" : "In pool queue"
     }
 
+    public static func stalledWarning(minutes: Int, in lang: ResolvedLanguage) -> String {
+        lang == .ru ? "Завис \(minutes) мин" : "Stalled \(minutes)m"
+    }
+
     public static func refreshIntervalLabel(_ seconds: Int, in lang: ResolvedLanguage) -> String {
         if seconds <= 0 {
             return lang == .ru ? "Пауза" : "Paused"
@@ -70,9 +74,16 @@ public enum L10n {
         return lang == .ru ? "\(seconds) с" : "\(seconds)s"
     }
 
-    public static func autoWarning(for item: SegmentItem, in lang: ResolvedLanguage) -> String? {
+    public static func autoWarning(
+        for item: SegmentItem,
+        in lang: ResolvedLanguage,
+        now: Date = Date()
+    ) -> String? {
         if (item.status == .inProgress || item.status == .queued) && item.chunks.failedChunks > 0 {
             return failedChunks(item.chunks.failedChunks, in: lang)
+        }
+        if let mins = item.stalledMinutes(now: now) {
+            return stalledWarning(minutes: mins, in: lang)
         }
         if item.poolQueue && item.status == .queued {
             return poolQueueWarning(in: lang)

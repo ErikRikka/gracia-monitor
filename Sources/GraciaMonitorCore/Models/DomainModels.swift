@@ -181,6 +181,28 @@ public struct SegmentItem: Sendable, Identifiable, Equatable {
         return status == .queued ? 1 : 0
     }
 
+    public var frameProgressFraction: Double? {
+        guard !chunks.isParallelized,
+              let start = rangeStart,
+              let end = rangeEnd,
+              end > start,
+              let last = lastValidFrame else {
+            return nil
+        }
+        let ratio = Double(last - start) / Double(end - start)
+        return min(1.0, max(0.0, ratio))
+    }
+
+    public func isStalled(now: Date = Date(), thresholdSeconds: TimeInterval = 45 * 60) -> Bool {
+        guard status == .inProgress, let updatedAt else { return false }
+        return now.timeIntervalSince(updatedAt) >= thresholdSeconds
+    }
+
+    public func stalledMinutes(now: Date = Date(), thresholdSeconds: TimeInterval = 45 * 60) -> Int? {
+        guard isStalled(now: now, thresholdSeconds: thresholdSeconds), let updatedAt else { return nil }
+        return max(1, Int(now.timeIntervalSince(updatedAt) / 60))
+    }
+
     public var webURL: URL? {
         URL(string: "https://gracia.ai/training-segment/\(id)")
     }

@@ -17,7 +17,7 @@ struct NavigationRailView: View {
         switch store.authState {
         case .authenticated:
             if store.activeCount > 0 { return "live" }
-            if store.failedCount > 0 { return "alert" }
+            if store.alertCount > 0 { return "alert" }
             return "idle"
         case .sessionExpired:
             return "auth"
@@ -28,52 +28,37 @@ struct NavigationRailView: View {
         }
     }
 
-    private var railProgressFraction: Double {
+    private var activeFraction: Double {
         if store.isRefreshing { return 1.0 }
-        let total = store.segments.reduce(0) { $0 + $1.displayChunkTotal }
-        let done = store.segments.reduce(0) { $0 + $1.displayChunkDone }
-        guard total > 0 else { return 0 }
-        return min(1.0, Double(done) / Double(total))
+        let progress = store.activeBatchProgress
+        guard progress.total > 0 else { return 0 }
+        return min(1.0, Double(progress.done) / Double(progress.total))
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            MonitorLogoMark(size: 34)
+            MonitorLogoMark(size: 32)
                 .padding(.top, 16)
                 .padding(.bottom, 18)
 
             VStack(spacing: 6) {
                 railButton(
-                    mode: .byGroup,
-                    label: lang == .ru ? "Группы" : "Groups",
+                    mode: .monitor,
+                    label: ViewMode.monitor.title(in: lang),
                     badgeCount: store.activeCount,
                     badgeColor: Theme.runningBlue
                 ) {
                     Grid2x2Shape()
                         .stroke(
-                            store.viewMode == .byGroup ? Color.white : Theme.muted,
+                            store.viewMode == .monitor ? Color.white : Theme.muted,
                             style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round)
                         )
-                        .frame(width: 19, height: 19)
-                }
-
-                railButton(
-                    mode: .byStatus,
-                    label: lang == .ru ? "Статусы" : "Statuses",
-                    badgeCount: store.failedCount,
-                    badgeColor: Theme.errorRed
-                ) {
-                    StatusBarsShape()
-                        .stroke(
-                            store.viewMode == .byStatus ? Color.white : Theme.muted,
-                            style: StrokeStyle(lineWidth: 1.7, lineCap: .round)
-                        )
-                        .frame(width: 19, height: 19)
+                        .frame(width: 18, height: 18)
                 }
 
                 railButton(
                     mode: .datasets,
-                    label: lang == .ru ? "Датасеты" : "Datasets",
+                    label: ViewMode.datasets.title(in: lang),
                     badgeCount: 0,
                     badgeColor: Theme.flagAmber
                 ) {
@@ -82,7 +67,18 @@ struct NavigationRailView: View {
                             store.viewMode == .datasets ? Color.white : Theme.muted,
                             style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round)
                         )
-                        .frame(width: 20, height: 20)
+                        .frame(width: 19, height: 19)
+                }
+
+                railButton(
+                    mode: .alerts,
+                    label: ViewMode.alerts.title(in: lang),
+                    badgeCount: store.alertCount,
+                    badgeColor: Theme.errorRed
+                ) {
+                    Image(systemName: "bell")
+                        .font(.system(size: 16, weight: .regular))
+                        .foregroundColor(store.viewMode == .alerts ? Color.white : Theme.muted)
                 }
             }
             .padding(.horizontal, 8)
@@ -128,6 +124,8 @@ struct NavigationRailView: View {
                         if let email = user.email {
                             Text(email)
                         }
+                        Divider()
+                        Toggle(lang == .ru ? "Показывать отменённые" : "Show Cancelled", isOn: $store.showCancelled)
                         Divider()
                     }
                     Menu(lang == .ru ? "Язык" : "Language") {
@@ -184,20 +182,17 @@ struct NavigationRailView: View {
                             .foregroundColor(Theme.dim)
                     }
 
-                    // The Only Light Is Magenta: subtle glow only on live progress
+                    // Active-queue progress only (no stale history)
                     GeometryReader { geo in
-                        let active = store.isRefreshing || store.activeCount > 0
+                        let isLive = store.isRefreshing || store.activeCount > 0
                         ZStack(alignment: .leading) {
                             Capsule(style: .continuous)
                                 .fill(Theme.surface)
-                            if railProgressFraction > 0 {
+                            if isLive && activeFraction > 0 {
                                 Capsule(style: .continuous)
                                     .fill(Theme.magentaGradient)
-                                    .frame(width: max(6, geo.size.width * CGFloat(railProgressFraction)))
-                                    .shadow(
-                                        color: active ? Theme.magenta.opacity(0.45) : .clear,
-                                        radius: active ? 4 : 0
-                                    )
+                                    .frame(width: max(6, geo.size.width * CGFloat(activeFraction)))
+                                    .shadow(color: Theme.magenta.opacity(0.45), radius: 4)
                             }
                         }
                     }
@@ -205,10 +200,10 @@ struct NavigationRailView: View {
                 }
                 .padding(.top, 4)
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 9)
             .padding(.bottom, 14)
         }
-        .frame(width: 86)
+        .frame(width: 78)
         .background(Theme.rail)
         .overlay(
             Rectangle()
@@ -234,15 +229,15 @@ struct NavigationRailView: View {
             }
         } label: {
             ZStack(alignment: .topTrailing) {
-                VStack(spacing: 6) {
+                VStack(spacing: 5) {
                     icon()
                     Text(label)
-                        .font(.system(size: 10.5, weight: isActive ? .semibold : .medium))
+                        .font(.system(size: 10, weight: isActive ? .semibold : .medium))
                         .foregroundColor(isActive ? Color.white : (isHovered ? Theme.ink : Theme.muted))
                         .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity)
-                .frame(height: 62)
+                .frame(height: 58)
                 .background(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .fill(isActive ? Theme.railActiveFill : (isHovered ? Theme.surface : Color.clear))
@@ -254,13 +249,13 @@ struct NavigationRailView: View {
 
                 if badgeCount > 0 {
                     Text("\(badgeCount)")
-                        .tabularMono(size: 9.5, weight: .bold)
+                        .tabularMono(size: 9, weight: .bold)
                         .foregroundColor(Theme.ground)
-                        .padding(.horizontal, 5)
-                        .frame(minWidth: 17, minHeight: 17)
+                        .padding(.horizontal, 4.5)
+                        .frame(minWidth: 16, minHeight: 16)
                         .background(Capsule(style: .continuous).fill(badgeColor))
                         .overlay(Capsule(style: .continuous).stroke(Theme.rail, lineWidth: 1.5))
-                        .offset(x: -4, y: 4)
+                        .offset(x: -3, y: 3)
                 }
             }
         }

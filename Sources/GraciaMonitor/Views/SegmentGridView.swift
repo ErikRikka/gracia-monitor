@@ -25,31 +25,12 @@ struct SegmentGridView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 20) {
-                switch store.viewMode {
-                case .byGroup:
-                    let sections = store.groupSections
-                    if sections.isEmpty {
-                        emptyState
-                    } else {
-                        ForEach(sections) { section in
-                            groupSectionView(section)
-                        }
-                    }
-                case .byStatus:
-                    let sections = store.statusSections
-                    if sections.isEmpty {
-                        emptyState
-                    } else {
-                        ForEach(sections) { section in
-                            statusSectionView(section)
-                        }
-                    }
-                case .datasets:
-                    GroupDatasetsView(store: store)
+            LazyVStack(alignment: .leading, spacing: 18) {
+                ForEach(store.groupSections) { section in
+                    groupSectionView(section)
                 }
             }
-            .padding(18)
+            .padding(16)
         }
     }
 
@@ -70,7 +51,7 @@ struct SegmentGridView: View {
                             .frame(width: 12)
 
                         Text(section.name)
-                            .font(.system(size: 13.5, weight: .semibold))
+                            .font(.system(size: 13, weight: .semibold))
                             .foregroundColor(Theme.ink)
                             .lineLimit(1)
                     }
@@ -119,7 +100,7 @@ struct SegmentGridView: View {
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 9)
+            .padding(.vertical, 8)
             .background(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(Theme.well)
@@ -136,64 +117,12 @@ struct SegmentGridView: View {
                             item: item,
                             note: store.note(for: item.id),
                             language: lang,
+                            hideCreator: store.onlyMine,
                             onSaveNote: { store.setNote($0, for: item.id) }
                         )
                     }
                 }
             }
         }
-    }
-
-    private func statusSectionView(_ section: StatusSection) -> some View {
-        let color = Theme.color(for: section.status)
-
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                StatusGlyphView(status: section.status, size: 12)
-
-                Text(section.status.title(in: lang))
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundColor(Theme.ink)
-
-                Text("\(section.items.count)")
-                    .tabularMono(size: 10.5, weight: .bold)
-                    .foregroundColor(section.status == .failed || section.status == .successful ? Theme.ground : color)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
-                    .background(
-                        Capsule(style: .continuous)
-                            .fill(section.status == .failed || section.status == .successful ? color : color.opacity(0.16))
-                    )
-
-                Spacer()
-            }
-            .padding(.horizontal, 4)
-
-            LazyVGrid(columns: columns, spacing: 12) {
-                ForEach(section.items) { item in
-                    SegmentCardView(
-                        item: item,
-                        note: store.note(for: item.id),
-                        language: lang,
-                        onSaveNote: { store.setNote($0, for: item.id) }
-                    )
-                }
-            }
-        }
-    }
-
-    private var emptyState: some View {
-        VStack(spacing: 8) {
-            Text(lang == .ru ? "Нет сегментов по текущим фильтрам" : "No segments match the current filters")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundColor(Theme.ink)
-            Text(lang == .ru
-                ? "Попробуйте сбросить поиск, выбрать другую группу или отключить «Только мои»."
-                : "Try clearing the search, picking another group, or turning off \"Only mine\".")
-                .font(.system(size: 11.5))
-                .foregroundColor(Theme.muted)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 68)
     }
 }

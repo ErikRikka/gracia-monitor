@@ -65,22 +65,29 @@ struct MenuBarContentView: View {
             }
 
             if let credits = store.credits {
-                HStack(spacing: 12) {
-                    HStack(spacing: 4) {
-                        Text("AVAIL")
-                            .tabularMono(size: 9, weight: .semibold)
-                            .foregroundColor(Theme.muted)
-                        Text(DateFormatting.formatCredits(credits.creditsBalance))
-                            .tabularMono(size: 11, weight: .semibold)
-                            .foregroundColor(Theme.okGreen)
-                    }
-                    HStack(spacing: 4) {
-                        Text("HELD")
-                            .tabularMono(size: 9, weight: .semibold)
-                            .foregroundColor(Theme.muted)
-                        Text(DateFormatting.formatCredits(credits.heldCreditsBalance))
-                            .tabularMono(size: 11)
+                VStack(alignment: .leading, spacing: 4) {
+                    if let orgName = store.organizationName {
+                        Text(orgName)
+                            .font(.system(size: 10.5, weight: .semibold))
                             .foregroundColor(Theme.ink)
+                    }
+                    HStack(spacing: 12) {
+                        HStack(spacing: 4) {
+                            Text("Available")
+                                .font(.system(size: 10))
+                                .foregroundColor(Theme.muted)
+                            Text(DateFormatting.formatCredits(credits.creditsBalance))
+                                .tabularMono(size: 11, weight: .semibold)
+                                .foregroundColor(Theme.okGreen)
+                        }
+                        HStack(spacing: 4) {
+                            Text("Held")
+                                .font(.system(size: 10))
+                                .foregroundColor(Theme.muted)
+                            Text(DateFormatting.formatCredits(credits.heldCreditsBalance))
+                                .tabularMono(size: 11)
+                                .foregroundColor(Theme.ink)
+                        }
                     }
                 }
             }

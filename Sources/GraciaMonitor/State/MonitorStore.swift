@@ -10,20 +10,36 @@ enum AuthState: Equatable {
 }
 
 enum ViewMode: String, CaseIterable, Identifiable {
-    case byGroup
-    case byStatus
+    case monitor
     case datasets
+    case alerts
 
     var id: String { rawValue }
 
     func title(in lang: ResolvedLanguage) -> String {
         switch (self, lang) {
-        case (.byGroup, .ru): return "По группам"
-        case (.byGroup, .en): return "By Group"
-        case (.byStatus, .ru): return "По статусам"
-        case (.byStatus, .en): return "By Status"
-        case (.datasets, .ru): return "Датасеты и элайны"
-        case (.datasets, .en): return "Datasets & Aligns"
+        case (.monitor, .ru): return "Монитор"
+        case (.monitor, .en): return "Monitor"
+        case (.datasets, .ru): return "Датасеты"
+        case (.datasets, .en): return "Datasets"
+        case (.alerts, .ru): return "Ошибки"
+        case (.alerts, .en): return "Alerts"
+        }
+    }
+}
+
+enum DisplayLayout: String, CaseIterable, Identifiable {
+    case table
+    case cards
+
+    var id: String { rawValue }
+
+    func title(in lang: ResolvedLanguage) -> String {
+        switch (self, lang) {
+        case (.table, .ru): return "Таблица"
+        case (.table, .en): return "Table"
+        case (.cards, .ru): return "Карточки"
+        case (.cards, .en): return "Cards"
         }
     }
 }
@@ -70,11 +86,20 @@ final class MonitorStore: ObservableObject {
     @Published var selectedStatus: EffectiveStatus?
     @Published var searchQuery = ""
     @Published var showCancelled = false
-    @Published var viewMode: ViewMode = .byGroup {
+    @Published var viewMode: ViewMode = .monitor {
         didSet {
             if oldValue != viewMode && viewMode == .datasets {
-                Task { await loadDatasetsForSelectedGroup() }
+                if selectedGroupId == "all", let preferred = preferredDatasetGroupId {
+                    selectedGroupId = preferred
+                } else {
+                    Task { await loadDatasetsForSelectedGroup() }
+                }
             }
+        }
+    }
+    @Published var displayLayout: DisplayLayout {
+        didSet {
+            UserDefaults.standard.set(displayLayout.rawValue, forKey: Self.layoutDefaultsKey)
         }
     }
     @Published var refreshInterval: RefreshIntervalOption = .s20 {
@@ -100,6 +125,7 @@ final class MonitorStore: ObservableObject {
     }
 
     private static let languageDefaultsKey = "com.erikrikka.gracia-monitor.language"
+    private static let layoutDefaultsKey = "com.erikrikka.gracia-monitor.layout"
     let apiClient: GraciaAPIClient
     private let notesStore: NotesStore
     private let transitionDetector = TransitionDetector()
@@ -116,6 +142,12 @@ final class MonitorStore: ObservableObject {
         } else {
             self.language = .system
         }
+        if let savedLayout = UserDefaults.standard.string(forKey: Self.layoutDefaultsKey),
+           let parsedLayout = DisplayLayout(rawValue: savedLayout) {
+            self.displayLayout = parsedLayout
+        } else {
+            self.displayLayout = .table
+        }
     }
 
     var currentUsername: String? {
@@ -125,17 +157,112 @@ final class MonitorStore: ObservableObject {
         return nil
     }
 
-    var availableGroups: [DatasetGroupFilterOptionDTO] {
-        var byId: [String: DatasetGroupFilterOptionDTO] = [:]
-        for group in filterGroups {
-            byId[group.id] = group
-        }
+    var activeAvailableGroups: [DatasetGroupFilterOptionDTO] {
+        var latestByGroup: [String: (name: String, date: Date)] = [:]
         for segment in segments where segment.groupId != "ungrouped" {
-            if byId[segment.groupId] == nil {
-                byId[segment.groupId] = DatasetGroupFilterOptionDTO(id: segment.groupId, name: segment.groupName)
+            let date = segment.updatedAt ?? .distantPast
+            if let existing = latestByGroup[segment.groupId] {
+                if date > existing.date {
+                    latestByGroup[segment.groupId] = (segment.groupName, date)
+                }
+            } else {
+                latestByGroup[segment.groupId] = (segment.groupName, date)
             }
         }
-        return byId.values.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        return latestByGroup
+            .sorted { $0.value.date > $1.value.date }
+            .map { DatasetGroupFilterOptionDTO(id: $0.key, name: $0.value.name) }
+    }
+
+    var otherAvailableGroups: [DatasetGroupFilterOptionDTO] {
+        let activeIds = Set(activeAvailableGroups.map(\.id))
+        return filterGroups
+            .filter { !activeIds.contains($0.id) }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    var availableGroups: [DatasetGroupFilterOptionDTO] {
+        activeAvailableGroups + otherAvailableGroups
+    }
+
+    var preferredDatasetGroupId: String? {
+        activeAvailableGroups.first?.id ?? otherAvailableGroups.first?.id
+    }
+
+    var organizationName: String? {
+        let name = credits?.organization?.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (name?.isEmpty == false) ? name : nil
+    }
+
+    var activeBatchProgress: (done: Int, total: Int) {
+        let activeItems = segments.filter { $0.status == .inProgress || $0.status == .queued }
+        var done = 0
+        var total = 0
+        for item in activeItems {
+            done += item.displayChunkDone
+            total += item.displayChunkTotal
+        }
+        return (done, total)
+    }
+
+    var attentionSegments: [SegmentItem] {
+        let pool = segments.filter { item in
+            if selectedGroupId != "all" && item.groupId != selectedGroupId {
+                return false
+            }
+            return item.status == .failed || item.status == .inProgress
+        }
+        return pool.sorted { lhs, rhs in
+            let lWarn = lhs.status == .failed || lhs.chunks.failedChunks > 0 || lhs.isStalled()
+            let rWarn = rhs.status == .failed || rhs.chunks.failedChunks > 0 || rhs.isStalled()
+            if lWarn != rWarn { return lWarn && !rWarn }
+            if lhs.status.sortOrder != rhs.status.sortOrder {
+                return lhs.status.sortOrder < rhs.status.sortOrder
+            }
+            return (lhs.updatedAt ?? .distantPast) > (rhs.updatedAt ?? .distantPast)
+        }
+    }
+
+    var alertSegments: [SegmentItem] {
+        let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return segments.filter { item in
+            if selectedGroupId != "all" && item.groupId != selectedGroupId {
+                return false
+            }
+            let isAlert = item.status == .failed || item.chunks.failedChunks > 0 || item.isStalled()
+            guard isAlert else { return false }
+            if !query.isEmpty {
+                let localNote = notes[item.id] ?? ""
+                let haystack = [
+                    item.datasetName,
+                    item.shortDatasetName,
+                    item.groupName,
+                    item.comment,
+                    item.alignmentName ?? "",
+                    item.rangeFormatted,
+                    localNote
+                ]
+                .joined(separator: " ")
+                .lowercased()
+                if !haystack.contains(query) {
+                    return false
+                }
+            }
+            return true
+        }
+        .sorted { lhs, rhs in
+            if lhs.status.sortOrder != rhs.status.sortOrder {
+                return lhs.status.sortOrder < rhs.status.sortOrder
+            }
+            return (lhs.updatedAt ?? .distantPast) > (rhs.updatedAt ?? .distantPast)
+        }
+    }
+
+    var alertCount: Int {
+        segments.reduce(0) { partial, item in
+            let isAlert = item.status == .failed || item.chunks.failedChunks > 0 || item.isStalled()
+            return partial + (isAlert ? 1 : 0)
+        }
     }
 
     var filteredSegments: [SegmentItem] {

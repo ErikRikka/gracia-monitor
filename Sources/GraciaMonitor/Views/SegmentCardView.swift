@@ -62,6 +62,7 @@ struct SegmentCardView: View {
     let item: SegmentItem
     let note: String
     let language: ResolvedLanguage
+    var hideCreator: Bool = false
     let onSaveNote: (String) -> Void
 
     @StateObject private var ui = CardUIState()
@@ -126,14 +127,14 @@ struct SegmentCardView: View {
             }
 
             if item.chunks.isParallelized {
-                ChunkProgressBar(
-                    done: item.chunks.doneChunks,
-                    running: item.chunks.runningChunks,
-                    failed: item.chunks.failedChunks,
-                    queued: item.chunks.queuedChunks,
-                    total: item.chunks.totalChunks,
-                    height: 6
-                )
+                ChunkSparkBar(item: item, width: 220, height: 6)
+            } else if let fraction = item.frameProgressFraction, item.status == .inProgress {
+                HStack(spacing: 8) {
+                    ChunkSparkBar(item: item, width: 170, height: 5)
+                    Text("\(Int((fraction * 100).rounded()))%")
+                        .tabularMono(size: 10, weight: .medium)
+                        .foregroundColor(Theme.muted)
+                }
             } else {
                 ChunkProgressBar(
                     done: item.displayChunkDone,
@@ -154,16 +155,20 @@ struct SegmentCardView: View {
             }
 
             if let warningText {
-                HStack(spacing: 6) {
-                    RoundedRectangle(cornerRadius: 1)
-                        .fill(Theme.flagAmber)
-                        .frame(width: 2.5, height: 12)
-                    Text(warningText)
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundColor(Theme.flagAmber)
-                        .lineLimit(2)
-                }
-                .padding(.top, 1)
+                Text(warningText)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundColor(Theme.flagAmber)
+                    .lineLimit(1)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .fill(Theme.flagAmber.opacity(0.14))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .stroke(Theme.flagAmber.opacity(0.45), lineWidth: 1)
+                    )
             }
 
             HStack(spacing: 6) {
@@ -171,46 +176,53 @@ struct SegmentCardView: View {
                     .tabularMono(size: 10)
                     .foregroundColor(Theme.muted)
 
-                Text(item.creatorUsername)
-                    .tabularMono(size: 10)
-                    .foregroundColor(Theme.dim)
-                    .lineLimit(1)
+                if !hideCreator {
+                    Text(item.creatorUsername)
+                        .tabularMono(size: 10)
+                        .foregroundColor(Theme.dim)
+                        .lineLimit(1)
+                }
 
                 Spacer()
 
                 if item.hasMint {
                     Text("MINT")
-                        .tabularMono(size: 9, weight: .bold)
-                        .foregroundColor(Theme.ground)
+                        .tabularMono(size: 9, weight: .medium)
+                        .foregroundColor(Theme.okGreen)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 1.5)
-                        .background(Capsule(style: .continuous).fill(Theme.okGreen))
+                        .background(
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(Theme.okGreen.opacity(0.14))
+                        )
                 }
 
-                Button {
-                    ui.isEditingNote = true
-                } label: {
-                    Image(systemName: note.isEmpty ? "note.text" : "note.text.badge.plus")
-                        .font(.system(size: 10.5))
-                        .foregroundColor(note.isEmpty ? Theme.muted : Theme.flagAmber)
-                }
-                .buttonStyle(.plain)
-                .help(note.isEmpty
-                    ? (language == .ru ? "Добавить заметку" : "Add note")
-                    : (language == .ru ? "Изменить заметку" : "Edit note"))
-                .popover(isPresented: $ui.isEditingNote, arrowEdge: .bottom) {
-                    NoteEditorPopover(
-                        title: item.shortDatasetName,
-                        initialNote: note,
-                        language: language,
-                        onSave: { newText in
-                            onSaveNote(newText)
-                            ui.isEditingNote = false
-                        },
-                        onCancel: {
-                            ui.isEditingNote = false
-                        }
-                    )
+                if ui.isHovered || !note.isEmpty {
+                    Button {
+                        ui.isEditingNote = true
+                    } label: {
+                        Image(systemName: note.isEmpty ? "note.text" : "note.text.badge.plus")
+                            .font(.system(size: 10.5))
+                            .foregroundColor(note.isEmpty ? Theme.muted : Theme.flagAmber)
+                    }
+                    .buttonStyle(.plain)
+                    .help(note.isEmpty
+                        ? (language == .ru ? "Добавить заметку" : "Add note")
+                        : (language == .ru ? "Изменить заметку" : "Edit note"))
+                    .popover(isPresented: $ui.isEditingNote, arrowEdge: .bottom) {
+                        NoteEditorPopover(
+                            title: item.shortDatasetName,
+                            initialNote: note,
+                            language: language,
+                            onSave: { newText in
+                                onSaveNote(newText)
+                                ui.isEditingNote = false
+                            },
+                            onCancel: {
+                                ui.isEditingNote = false
+                            }
+                        )
+                    }
                 }
             }
         }

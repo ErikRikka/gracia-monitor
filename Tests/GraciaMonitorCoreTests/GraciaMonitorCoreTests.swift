@@ -267,4 +267,57 @@ struct GraciaMonitorCoreTests {
         #expect(EffectiveStatus.failed.title(in: .en) == "Failed")
         #expect(EffectiveStatus.successful.title(in: .en) == "Done")
     }
+
+    @Test("Computes frame progress fraction for single-chunk segments")
+    func frameProgressFraction() {
+        let dto = TrainedSegmentDTO(
+            id: "seg-fp",
+            status: "IN_PROGRESS",
+            rangeStart: 600,
+            rangeEnd: 700,
+            lastValidFrame: 668,
+            childrenCount: 0
+        )
+        let item = SegmentItem(dto: dto)
+        let fraction = item.frameProgressFraction
+        #expect(fraction != nil)
+        if let fraction {
+            #expect(abs(fraction - 0.68) < 0.001)
+        }
+
+        let parallelDTO = TrainedSegmentDTO(
+            id: "seg-par",
+            status: "IN_PROGRESS",
+            rangeStart: 0,
+            rangeEnd: 200,
+            lastValidFrame: 100,
+            childrenCount: 2,
+            childProgress: [
+                ChildProgressDTO(id: "c1", rangeStart: 0, rangeEnd: 100, status: "SUCCESSFUL"),
+                ChildProgressDTO(id: "c2", rangeStart: 100, rangeEnd: 200, status: "IN_PROGRESS")
+            ]
+        )
+        #expect(SegmentItem(dto: parallelDTO).frameProgressFraction == nil)
+    }
+
+    @Test("Detects stalled running segments past threshold")
+    func stalledDetection() throws {
+        let base = try #require(DateFormatting.parseUTC("2026-12-21T16:00:00Z"))
+        let runningStalled = SegmentItem(dto: TrainedSegmentDTO(
+            id: "seg-stalled",
+            status: "IN_PROGRESS",
+            updatedAt: "2026-12-21T15:00:00"
+        ))
+        #expect(runningStalled.isStalled(now: base))
+        #expect(runningStalled.stalledMinutes(now: base) == 60)
+        #expect(L10n.autoWarning(for: runningStalled, in: .en, now: base) == "Stalled 60m")
+        #expect(L10n.autoWarning(for: runningStalled, in: .ru, now: base) == "Завис 60 мин")
+
+        let runningFresh = SegmentItem(dto: TrainedSegmentDTO(
+            id: "seg-fresh",
+            status: "IN_PROGRESS",
+            updatedAt: "2026-12-21T15:45:00"
+        ))
+        #expect(!runningFresh.isStalled(now: base))
+    }
 }

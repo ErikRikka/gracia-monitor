@@ -8,28 +8,25 @@ struct MainWindowView: View {
     private var lang: ResolvedLanguage { store.lang }
 
     private var headerTitle: String {
-        switch store.viewMode {
-        case .byGroup: return lang == .ru ? "Группы" : "Groups"
-        case .byStatus: return lang == .ru ? "Статусы" : "Statuses"
-        case .datasets: return lang == .ru ? "Датасеты" : "Datasets"
-        }
+        store.viewMode.title(in: lang)
     }
 
     private var headerSummary: String {
         switch store.authState {
         case .authenticated:
-            let total = store.filteredSegments.count
             let active = store.activeCount
             let failed = store.failedCount
             if lang == .ru {
-                var parts = ["\(total) сегм."]
+                var parts: [String] = []
                 if active > 0 { parts.append("\(active) в работе") }
                 if failed > 0 { parts.append("\(failed) с ошибкой") }
+                if parts.isEmpty { parts.append("\(store.filteredSegments.count) сегм.") }
                 return parts.joined(separator: " · ")
             } else {
-                var parts = ["\(total) seg"]
+                var parts: [String] = []
                 if active > 0 { parts.append("\(active) running") }
                 if failed > 0 { parts.append("\(failed) failed") }
+                if parts.isEmpty { parts.append("\(store.filteredSegments.count) segments") }
                 return parts.joined(separator: " · ")
             }
         default:
@@ -46,19 +43,19 @@ struct MainWindowView: View {
 
                 if updateManager.shouldShowBanner {
                     updateBanner
-                        .padding(.horizontal, 20)
+                        .padding(.horizontal, 18)
                         .padding(.bottom, 10)
                 }
 
                 panelCard
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 18)
+                    .padding(.horizontal, 18)
+                    .padding(.bottom, 16)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.ground)
         }
         .background(Theme.ground)
-        .frame(minWidth: 960, minHeight: 600)
+        .frame(minWidth: 1020, minHeight: 620)
         .preferredColorScheme(.dark)
         .sheet(isPresented: $store.isLoginSheetPresented) {
             LoginSheetView(
@@ -81,11 +78,11 @@ struct MainWindowView: View {
         HStack(alignment: .center, spacing: 14) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(headerTitle)
-                    .font(.system(size: 19, weight: .semibold))
+                    .font(.system(size: 18, weight: .semibold))
                     .foregroundColor(Theme.ink)
 
                 Text(headerSummary)
-                    .tabularMono(size: 11.5)
+                    .tabularMono(size: 11)
                     .foregroundColor(Theme.muted)
                     .lineLimit(1)
             }
@@ -93,70 +90,118 @@ struct MainWindowView: View {
             Spacer()
 
             if let credits = store.credits {
-                HStack(spacing: 8) {
-                    creditChip(label: "AVAIL", value: credits.creditsBalance, color: Theme.okGreen)
-                    creditChip(label: "HELD", value: credits.heldCreditsBalance, color: Theme.muted)
-                }
+                creditsBar(credits: credits)
             }
 
-            if let lastUpdated = store.lastUpdatedAt {
-                Text(DateFormatting.formatLocalTimestamp(lastUpdated))
-                    .tabularMono(size: 11)
-                    .foregroundColor(Theme.muted)
-                    .help(lang == .ru ? "Время последнего обновления" : "Last updated")
-            }
-
-            primaryHeaderCTA
-        }
-        .padding(.horizontal, 24)
-        .padding(.top, 18)
-        .padding(.bottom, 14)
-    }
-
-    @ViewBuilder
-    private var primaryHeaderCTA: some View {
-        if case .authenticated = store.authState {
-            Button {
-                Task { await store.refreshNow() }
-            } label: {
-                HStack(spacing: 8) {
-                    Text(lang == .ru ? "Обновить" : "Refresh")
-                    ZStack {
-                        Circle()
-                            .fill(Color.white.opacity(0.18))
-                            .frame(width: 24, height: 24)
-                        if store.isRefreshing {
-                            ProgressView()
-                                .controlSize(.mini)
-                                .colorScheme(.dark)
-                        } else {
-                            RefreshArrowShape()
-                                .stroke(Color.white, style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
-                                .frame(width: 12, height: 12)
+            if case .authenticated = store.authState {
+                liveSyncPill
+            } else {
+                Button {
+                    store.openLogin()
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(lang == .ru ? "Войти" : "Sign In")
+                        ZStack {
+                            Circle()
+                                .fill(Color.white.opacity(0.18))
+                                .frame(width: 22, height: 22)
+                            ExternalArrowShape()
+                                .stroke(Color.white, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+                                .frame(width: 10, height: 10)
                         }
                     }
                 }
+                .buttonStyle(MagentaPrimaryButtonStyle(height: 30))
             }
-            .buttonStyle(MagentaPrimaryButtonStyle(height: 34))
-            .disabled(store.isRefreshing)
-        } else {
-            Button {
-                store.openLogin()
-            } label: {
-                HStack(spacing: 8) {
-                    Text(lang == .ru ? "Войти" : "Sign In")
-                    ZStack {
-                        Circle()
-                            .fill(Color.white.opacity(0.18))
-                            .frame(width: 24, height: 24)
-                        ExternalArrowShape()
-                            .stroke(Color.white, style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
-                            .frame(width: 11, height: 11)
-                    }
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, 14)
+        .padding(.bottom, 12)
+    }
+
+    private func creditsBar(credits: OrganizationCreditsDTO) -> some View {
+        HStack(spacing: 10) {
+            if let orgName = store.organizationName {
+                Text(orgName)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundColor(Theme.ink)
+                    .lineLimit(1)
+
+                Rectangle()
+                    .fill(Theme.lineStrong)
+                    .frame(width: 1, height: 12)
+            }
+
+            HStack(spacing: 5) {
+                Text(lang == .ru ? "Available" : "Available")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundColor(Theme.muted)
+                Text(DateFormatting.formatCredits(credits.creditsBalance))
+                    .tabularMono(size: 11.5, weight: .semibold)
+                    .foregroundColor(Theme.okGreen)
+            }
+
+            HStack(spacing: 5) {
+                Text(lang == .ru ? "Held" : "Held")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundColor(Theme.muted)
+                Text(DateFormatting.formatCredits(credits.heldCreditsBalance))
+                    .tabularMono(size: 11.5, weight: .medium)
+                    .foregroundColor(Theme.ink)
+            }
+        }
+        .padding(.horizontal, 11)
+        .frame(height: 29)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Theme.panel)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .stroke(Theme.line, lineWidth: 1)
+        )
+    }
+
+    private var liveSyncPill: some View {
+        Button {
+            Task { await store.refreshNow() }
+        } label: {
+            HStack(spacing: 7) {
+                if let lastUpdated = store.lastUpdatedAt {
+                    Text(DateFormatting.formatLocalShort(lastUpdated, language: lang))
+                        .tabularMono(size: 10.5)
+                        .foregroundColor(Theme.ink)
+                }
+                Text("·")
+                    .foregroundColor(Theme.dim)
+                Text(store.refreshInterval.label(in: lang))
+                    .tabularMono(size: 10.5)
+                    .foregroundColor(Theme.muted)
+
+                if store.isRefreshing {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .frame(width: 12, height: 12)
+                } else {
+                    RefreshArrowShape()
+                        .stroke(Theme.ink, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+                        .frame(width: 11, height: 11)
                 }
             }
-            .buttonStyle(MagentaPrimaryButtonStyle(height: 34))
+            .padding(.horizontal, 11)
+            .frame(height: 29)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Theme.surface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(Theme.line, lineWidth: 1)
+            )
         }
+        .buttonStyle(.plain)
+        .disabled(store.isRefreshing)
+        .help(lang == .ru ? "Обновить сейчас (Cmd+R)" : "Refresh now (Cmd+R)")
     }
 
     private var panelCard: some View {
@@ -164,8 +209,7 @@ struct MainWindowView: View {
             switch store.authState {
             case .checking:
                 VStack(spacing: 10) {
-                    ProgressView()
-                        .controlSize(.small)
+                    ProgressView().controlSize(.small)
                     Text(lang == .ru ? "Проверка сессии..." : "Checking session...")
                         .font(.system(size: 12))
                         .foregroundColor(Theme.muted)
@@ -189,14 +233,18 @@ struct MainWindowView: View {
                 )
 
             case .authenticated:
-                filterToolbar
-                Rectangle().fill(Theme.line).frame(height: 1)
-
                 if let error = store.lastError {
                     errorBanner(error)
                 }
 
-                SegmentGridView(store: store)
+                switch store.viewMode {
+                case .monitor:
+                    monitorWorkspace
+                case .datasets:
+                    datasetsWorkspace
+                case .alerts:
+                    alertsWorkspace
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -208,97 +256,323 @@ struct MainWindowView: View {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .stroke(Theme.line, lineWidth: 1)
         )
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(
-                    LinearGradient(
-                        colors: [Color.white.opacity(0.055), Color.clear],
-                        startPoint: .top,
-                        endPoint: .center
-                    ),
-                    lineWidth: 1
-                )
-        )
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
-    private var filterToolbar: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 10) {
-                HStack(spacing: 7) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 11))
-                        .foregroundColor(store.searchQuery.isEmpty ? Theme.muted : Theme.magenta)
-                    TextField(
-                        lang == .ru ? "Поиск по названию, элайну, заметке..." : "Search name, alignment, note...",
-                        text: $store.searchQuery
-                    )
-                    .textFieldStyle(.plain)
-                    .font(FontLoader.mono(size: 11.5))
-                    .foregroundColor(Theme.ink)
-                    if !store.searchQuery.isEmpty {
-                        Button {
-                            store.searchQuery = ""
-                        } label: {
-                            CrossShape()
-                                .stroke(Theme.muted, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
-                                .frame(width: 9, height: 9)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, 11)
-                .frame(height: 34)
-                .frame(maxWidth: 320)
-                .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Theme.well)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .stroke(store.searchQuery.isEmpty ? Theme.line : Theme.magentaMid, lineWidth: 1)
-                )
-
-                Picker("", selection: $store.selectedGroupId) {
-                    Text(lang == .ru ? "Все группы" : "All Groups").tag("all")
-                    ForEach(store.availableGroups) { group in
-                        Text(group.name).tag(group.id)
-                    }
-                }
-                .labelsHidden()
-                .frame(maxWidth: 230)
-
-                Toggle(isOn: $store.onlyMine) {
-                    Text(lang == .ru ? "Только мои" : "Only mine")
-                        .font(.system(size: 11.5))
-                        .foregroundColor(Theme.ink)
-                }
-                .toggleStyle(DarkroomCheckboxStyle())
-
-                Toggle(isOn: $store.showCancelled) {
-                    Text(lang == .ru ? "Отменённые" : "Cancelled")
-                        .font(.system(size: 11.5))
-                        .foregroundColor(Theme.muted)
-                }
-                .toggleStyle(DarkroomCheckboxStyle())
-
-                Spacer()
+    private var monitorWorkspace: some View {
+        VStack(spacing: 0) {
+            let focusItems = Array(store.attentionSegments.prefix(3))
+            if !focusItems.isEmpty {
+                liveFocusStrip(items: focusItems)
+                Rectangle().fill(Theme.line).frame(height: 1)
             }
 
-            HStack(spacing: 8) {
-                legendPill(status: nil, label: lang == .ru ? "Все" : "All", count: nil, color: Theme.ink)
-                legendPill(status: .successful, label: EffectiveStatus.successful.title(in: lang), count: store.count(for: .successful), color: Theme.okGreen)
-                legendPill(status: .inProgress, label: EffectiveStatus.inProgress.title(in: lang), count: store.count(for: .inProgress), color: Theme.runningBlue)
-                legendPill(status: .failed, label: EffectiveStatus.failed.title(in: lang), count: store.count(for: .failed), color: Theme.errorRed)
-                legendPill(status: .queued, label: EffectiveStatus.queued.title(in: lang), count: store.count(for: .queued), color: Theme.muted)
+            singleRowFilterBar
+            Rectangle().fill(Theme.line).frame(height: 1)
+
+            if store.groupSections.isEmpty {
+                emptyState(
+                    title: lang == .ru ? "Нет сегментов по текущим фильтрам" : "No segments match the current filters",
+                    subtitle: lang == .ru
+                        ? "Сбросьте поиск, выберите другую группу или отключите «Только мои»."
+                        : "Try clearing the search, picking another group, or turning off \"Only mine\"."
+                )
+            } else if store.displayLayout == .table {
+                SegmentTableView(
+                    sections: store.groupSections,
+                    notes: store.notes,
+                    language: lang,
+                    showGroupHeaders: true,
+                    onSaveNote: { text, id in store.setNote(text, for: id) }
+                )
+            } else {
+                SegmentGridView(store: store)
+            }
+        }
+    }
+
+    private var datasetsWorkspace: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                groupPicker
                 Spacer()
-                Text(lang == .ru ? "Клик по карточке открывает в Chrome" : "Click card to open in Chrome")
-                    .font(.system(size: 10.5))
-                    .foregroundColor(Theme.muted)
+                if let groupURL = URL(string: "https://gracia.ai/dataset-group/\(store.selectedGroupId)"),
+                   store.selectedGroupId != "all" {
+                    Button {
+                        BrowserOpener.open(groupURL)
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(lang == .ru ? "Открыть группу в Chrome" : "Open Group in Chrome")
+                            ExternalArrowShape()
+                                .stroke(Theme.ink, style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
+                                .frame(width: 10, height: 10)
+                        }
+                    }
+                    .buttonStyle(GhostControlButtonStyle(height: 28))
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 11)
+
+            Rectangle().fill(Theme.line).frame(height: 1)
+
+            ScrollView {
+                GroupDatasetsView(store: store)
+                    .padding(16)
+            }
+        }
+    }
+
+    private var alertsWorkspace: some View {
+        let alerts = store.alertSegments
+        return VStack(spacing: 0) {
+            if alerts.isEmpty {
+                emptyState(
+                    title: lang == .ru ? "Ошибок и зависших сегментов нет" : "No failed or stalled segments",
+                    subtitle: lang == .ru
+                        ? "Здесь появляются упавшие сегменты, активные раны с упавшими чанками и зависшие больше 45 минут."
+                        : "Failed segments, active runs with failed chunks, and runs stalled over 45m appear here."
+                )
+            } else {
+                let alertSection = GroupSection(
+                    id: "alerts",
+                    name: lang == .ru ? "Требует внимания" : "Needs Attention",
+                    items: alerts
+                )
+                SegmentTableView(
+                    sections: [alertSection],
+                    notes: store.notes,
+                    language: lang,
+                    showGroupHeaders: false,
+                    onSaveNote: { text, id in store.setNote(text, for: id) }
+                )
+            }
+        }
+    }
+
+    private func liveFocusStrip(items: [SegmentItem]) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text(lang == .ru ? "Active & Attention" : "Active & Attention")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(Theme.muted)
+
+            HStack(spacing: 12) {
+                ForEach(items) { item in
+                    focusCard(item: item)
+                }
+                if items.count < 3 {
+                    ForEach(0..<(3 - items.count), id: \.self) { _ in
+                        Color.clear.frame(maxWidth: .infinity)
+                    }
+                }
             }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
+    }
+
+    private func focusCard(item: SegmentItem) -> some View {
+        let note = store.note(for: item.id)
+        let warning = note.isEmpty ? L10n.autoWarning(for: item, in: lang) : note
+        let borderColor: Color = {
+            if item.status == .failed { return Theme.errorRed.opacity(0.65) }
+            if warning != nil { return Theme.flagAmber.opacity(0.8) }
+            return Theme.runningBlue.opacity(0.55)
+        }()
+
+        let statusLine: String = {
+            if let warning { return warning }
+            if item.status == .failed {
+                return "\(lang == .ru ? "Ошибка" : "Failed") · \(DateFormatting.formatLocalShort(item.updatedAt, language: lang))"
+            }
+            if let align = item.alignmentName, !align.isEmpty {
+                return align
+            }
+            return DateFormatting.formatLocalShort(item.updatedAt, language: lang)
+        }()
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 8) {
+                StatusGlyphView(status: item.status, size: 11)
+                Text(item.shortDatasetName)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundColor(Theme.ink)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: 4)
+                Text(item.rangeFormatted)
+                    .tabularMono(size: 10.5)
+                    .foregroundColor(Theme.muted)
+                    .lineLimit(1)
+            }
+
+            HStack(spacing: 10) {
+                ChunkSparkBar(item: item, width: 120, height: 8)
+
+                if item.chunks.isParallelized {
+                    Text(item.chunks.progressText)
+                        .tabularMono(size: 10.5, weight: .semibold)
+                        .foregroundColor(Theme.ink)
+                } else if let fraction = item.frameProgressFraction, item.status == .inProgress {
+                    Text("\(Int((fraction * 100).rounded()))%")
+                        .tabularMono(size: 10.5, weight: .semibold)
+                        .foregroundColor(Theme.ink)
+                }
+
+                Spacer(minLength: 4)
+
+                Text(statusLine)
+                    .font(.system(size: 10, weight: warning != nil || item.status == .failed ? .medium : .regular))
+                    .foregroundColor(warning != nil ? Theme.flagAmber : (item.status == .failed ? Theme.errorRed : Theme.muted))
+                    .lineLimit(1)
+            }
+        }
+        .padding(.horizontal, 13)
+        .padding(.vertical, 11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .fill(Theme.surface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .stroke(borderColor, lineWidth: 1.2)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .onTapGesture {
+            BrowserOpener.open(item.webURL)
+        }
+        .help("\(item.datasetName)\n\(item.groupName)")
+    }
+
+    private var singleRowFilterBar: some View {
+        HStack(spacing: 9) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 11))
+                    .foregroundColor(store.searchQuery.isEmpty ? Theme.muted : Theme.magenta)
+                TextField(
+                    lang == .ru ? "Поиск..." : "Search...",
+                    text: $store.searchQuery
+                )
+                .textFieldStyle(.plain)
+                .font(FontLoader.mono(size: 11))
+                .foregroundColor(Theme.ink)
+                if !store.searchQuery.isEmpty {
+                    Button {
+                        store.searchQuery = ""
+                    } label: {
+                        CrossShape()
+                            .stroke(Theme.muted, style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
+                            .frame(width: 8, height: 8)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(width: 190, height: 30)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Theme.well)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(store.searchQuery.isEmpty ? Theme.line : Theme.magentaMid, lineWidth: 1)
+            )
+
+            groupPicker
+
+            Toggle(isOn: $store.onlyMine) {
+                Text(lang == .ru ? "Только мои" : "Only mine")
+                    .font(.system(size: 11))
+                    .foregroundColor(Theme.ink)
+            }
+            .toggleStyle(DarkroomCheckboxStyle())
+
+            Rectangle()
+                .fill(Theme.line)
+                .frame(width: 1, height: 18)
+
+            HStack(spacing: 5) {
+                legendPill(status: nil, label: lang == .ru ? "Все" : "All", count: nil, color: Theme.ink)
+                legendPill(status: .inProgress, label: EffectiveStatus.inProgress.title(in: lang), count: store.count(for: .inProgress), color: Theme.runningBlue)
+                legendPill(status: .failed, label: EffectiveStatus.failed.title(in: lang), count: store.count(for: .failed), color: Theme.errorRed)
+                legendPill(status: .queued, label: EffectiveStatus.queued.title(in: lang), count: store.count(for: .queued), color: Theme.muted)
+                legendPill(status: .successful, label: EffectiveStatus.successful.title(in: lang), count: store.count(for: .successful), color: Theme.okGreen)
+            }
+
+            Spacer(minLength: 4)
+
+            layoutSwitcher
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+    }
+
+    private var groupPicker: some View {
+        Picker("", selection: $store.selectedGroupId) {
+            Text(lang == .ru ? "Все группы" : "All Groups").tag("all")
+            if !store.activeAvailableGroups.isEmpty {
+                Section(lang == .ru ? "Недавние" : "Recent") {
+                    ForEach(store.activeAvailableGroups) { group in
+                        Text(group.name).tag(group.id)
+                    }
+                }
+            }
+            if !store.otherAvailableGroups.isEmpty {
+                Section(lang == .ru ? "Все" : "All") {
+                    ForEach(store.otherAvailableGroups) { group in
+                        Text(group.name).tag(group.id)
+                    }
+                }
+            }
+        }
+        .labelsHidden()
+        .frame(maxWidth: 190)
+    }
+
+    private var layoutSwitcher: some View {
+        HStack(spacing: 2) {
+            layoutButton(.cards, icon: "square.grid.2x2")
+            layoutButton(.table, icon: "list.bullet")
+        }
+        .padding(2)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Theme.well)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .stroke(Theme.line, lineWidth: 1)
+        )
+    }
+
+    private func layoutButton(_ layout: DisplayLayout, icon: String) -> some View {
+        let isSelected = store.displayLayout == layout
+        return Button {
+            withAnimation(Theme.motion) {
+                store.displayLayout = layout
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: icon)
+                    .font(.system(size: 10))
+                Text(layout.title(in: lang))
+                    .font(.system(size: 10.5, weight: isSelected ? .semibold : .regular))
+            }
+            .foregroundColor(isSelected ? Theme.ink : Theme.muted)
+            .padding(.horizontal, 9)
+            .frame(height: 24)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(isSelected ? Theme.raised : Color.clear)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .stroke(isSelected ? Theme.magentaMid : Color.clear, lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
     }
 
     private func legendPill(status: EffectiveStatus?, label: String, count: Int?, color: Color) -> some View {
@@ -308,52 +582,28 @@ struct MainWindowView: View {
                 store.selectedStatus = isSelected ? nil : status
             }
         } label: {
-            HStack(spacing: 6) {
-                if let status {
-                    StatusGlyphView(status: status, size: 10)
-                }
+            HStack(spacing: 5) {
                 Text(label)
-                    .font(.system(size: 11, weight: isSelected ? .semibold : .regular))
+                    .font(.system(size: 10.5, weight: isSelected ? .semibold : .regular))
                     .foregroundColor(isSelected ? Theme.ink : Theme.muted)
                 if let count {
                     Text("\(count)")
-                        .tabularMono(size: 10.5, weight: .semibold)
+                        .tabularMono(size: 10, weight: .semibold)
                         .foregroundColor(count > 0 ? color : Theme.dim)
                 }
             }
-            .padding(.horizontal, 10)
-            .frame(height: 28)
+            .padding(.horizontal, 8)
+            .frame(height: 26)
             .background(
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .fill(isSelected ? Theme.raised : Theme.surface)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .stroke(isSelected ? Theme.magentaMid : Theme.line, lineWidth: 1)
             )
         }
         .buttonStyle(.plain)
-    }
-
-    private func creditChip(label: String, value: Double, color: Color) -> some View {
-        HStack(spacing: 6) {
-            Text(label)
-                .tabularMono(size: 9.5, weight: .semibold)
-                .foregroundColor(Theme.muted)
-            Text(DateFormatting.formatCredits(value))
-                .tabularMono(size: 11.5, weight: .semibold)
-                .foregroundColor(color)
-        }
-        .padding(.horizontal, 10)
-        .frame(height: 28)
-        .background(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(Theme.panel)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .stroke(Theme.line, lineWidth: 1)
-        )
     }
 
     @ViewBuilder
@@ -361,9 +611,7 @@ struct MainWindowView: View {
         switch updateManager.status {
         case .available(let release):
             HStack(spacing: 10) {
-                Circle()
-                    .fill(Theme.magenta)
-                    .frame(width: 7, height: 7)
+                Circle().fill(Theme.magenta).frame(width: 7, height: 7)
                 Text(lang == .ru
                     ? "Доступно обновление v\(release.version) (текущая v\(updateManager.currentVersion))"
                     : "Update v\(release.version) available (current v\(updateManager.currentVersion))")
@@ -395,14 +643,8 @@ struct MainWindowView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Theme.railActiveFill)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(Theme.magentaMid, lineWidth: 1)
-            )
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.railActiveFill))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.magentaMid, lineWidth: 1))
 
         case .downloading(let progress):
             HStack(spacing: 10) {
@@ -416,9 +658,7 @@ struct MainWindowView: View {
                     }
                 }
                 .frame(width: 140, height: 6)
-                Text(lang == .ru
-                    ? "Загрузка... \(Int(progress * 100))%"
-                    : "Downloading... \(Int(progress * 100))%")
+                Text(lang == .ru ? "Загрузка... \(Int(progress * 100))%" : "Downloading... \(Int(progress * 100))%")
                     .tabularMono(size: 11)
                     .foregroundColor(Theme.ink)
                 Spacer()
@@ -514,6 +754,21 @@ struct MainWindowView: View {
         .padding(.vertical, 8)
         .background(Theme.flagAmber.opacity(0.08))
         .overlay(Rectangle().fill(Theme.flagAmber.opacity(0.35)).frame(height: 1), alignment: .bottom)
+    }
+
+    private func emptyState(title: String, subtitle: String) -> some View {
+        VStack(spacing: 8) {
+            Text(title)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundColor(Theme.ink)
+            Text(subtitle)
+                .font(.system(size: 11.5))
+                .foregroundColor(Theme.muted)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 420)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(40)
     }
 
     private func authPrompt(title: String, subtitle: String) -> some View {
