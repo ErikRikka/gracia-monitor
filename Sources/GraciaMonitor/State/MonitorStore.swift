@@ -11,7 +11,6 @@ enum AuthState: Equatable {
 
 enum ViewMode: String, CaseIterable, Identifiable {
     case monitor
-    case datasets
     case alerts
 
     var id: String { rawValue }
@@ -20,8 +19,6 @@ enum ViewMode: String, CaseIterable, Identifiable {
         switch (self, lang) {
         case (.monitor, .ru): return "Монитор"
         case (.monitor, .en): return "Monitor"
-        case (.datasets, .ru): return "Датасеты"
-        case (.datasets, .en): return "Datasets"
         case (.alerts, .ru): return "Ошибки"
         case (.alerts, .en): return "Alerts"
         }
@@ -57,6 +54,22 @@ enum RefreshIntervalOption: Int, CaseIterable, Identifiable {
     }
 }
 
+enum StalledThresholdOption: Int, CaseIterable, Identifiable {
+    case m45 = 45
+    case h2 = 120
+    case h6 = 360
+
+    var id: Int { rawValue }
+
+    var seconds: TimeInterval {
+        TimeInterval(rawValue * 60)
+    }
+
+    func label(in lang: ResolvedLanguage) -> String {
+        L10n.stalledThresholdLabel(rawValue, in: lang)
+    }
+}
+
 @MainActor
 final class MonitorStore: ObservableObject {
     @Published var authState: AuthState = .checking
@@ -65,8 +78,6 @@ final class MonitorStore: ObservableObject {
     @Published var segments: [SegmentItem] = []
     @Published var filterGroups: [DatasetGroupFilterOptionDTO] = []
     @Published var credits: OrganizationCreditsDTO?
-    @Published var groupDatasets: [DatasetAlignmentSummary] = []
-    @Published var isLoadingDatasets = false
 
     @Published var onlyMine = true {
         didSet {
@@ -76,27 +87,11 @@ final class MonitorStore: ObservableObject {
             }
         }
     }
-    @Published var selectedGroupId: String = "all" {
-        didSet {
-            if oldValue != selectedGroupId && viewMode == .datasets {
-                Task { await loadDatasetsForSelectedGroup() }
-            }
-        }
-    }
+    @Published var selectedGroupId: String = "all"
     @Published var selectedStatus: EffectiveStatus?
     @Published var searchQuery = ""
     @Published var showCancelled = false
-    @Published var viewMode: ViewMode = .monitor {
-        didSet {
-            if oldValue != viewMode && viewMode == .datasets {
-                if selectedGroupId == "all", let preferred = preferredDatasetGroupId {
-                    selectedGroupId = preferred
-                } else {
-                    Task { await loadDatasetsForSelectedGroup() }
-                }
-            }
-        }
-    }
+    @Published var viewMode: ViewMode = .monitor
     @Published var displayLayout: DisplayLayout {
         didSet {
             UserDefaults.standard.set(displayLayout.rawValue, forKey: Self.layoutDefaultsKey)
@@ -114,6 +109,12 @@ final class MonitorStore: ObservableObject {
     @Published var lastUpdatedAt: Date?
     @Published var lastError: String?
     @Published var notes: [String: String]
+    @Published private(set) var dismissedRecords: [String: DismissedSegmentRecord]
+    @Published var stalledThreshold: StalledThresholdOption {
+        didSet {
+            UserDefaults.standard.set(stalledThreshold.rawValue, forKey: Self.stalledThresholdDefaultsKey)
+        }
+    }
     @Published var language: AppLanguage {
         didSet {
             UserDefaults.standard.set(language.rawValue, forKey: Self.languageDefaultsKey)
@@ -126,16 +127,26 @@ final class MonitorStore: ObservableObject {
 
     private static let languageDefaultsKey = "com.erikrikka.gracia-monitor.language"
     private static let layoutDefaultsKey = "com.erikrikka.gracia-monitor.layout"
+    private static let stalledThresholdDefaultsKey = "com.erikrikka.gracia-monitor.stalled-threshold"
     let apiClient: GraciaAPIClient
     private let notesStore: NotesStore
+    private let dismissedStore: DismissedSegmentsStore
     private let transitionDetector = TransitionDetector()
     private var pollingTask: Task<Void, Never>?
     private var didBootstrap = false
 
-    init(apiClient: GraciaAPIClient = GraciaAPIClient(), notesStore: NotesStore = NotesStore()) {
+    init(
+        apiClient: GraciaAPIClient = GraciaAPIClient(),
+        notesStore: NotesStore = NotesStore(),
+        dismissedStore: DismissedSegmentsStore = DismissedSegmentsStore()
+    ) {
         self.apiClient = apiClient
         self.notesStore = notesStore
+        self.dismissedStore = dismissedStore
         self.notes = notesStore.loadAll()
+        self.dismissedRecords = dismissedStore.loadAll()
+        let savedThreshold = UserDefaults.standard.integer(forKey: Self.stalledThresholdDefaultsKey)
+        self.stalledThreshold = StalledThresholdOption(rawValue: savedThreshold) ?? .m45
         if let saved = UserDefaults.standard.string(forKey: Self.languageDefaultsKey),
            let parsed = AppLanguage(rawValue: saved) {
             self.language = parsed
@@ -148,6 +159,45 @@ final class MonitorStore: ObservableObject {
         } else {
             self.displayLayout = .table
         }
+    }
+
+    func isDismissed(_ item: SegmentItem) -> Bool {
+        dismissedRecords[item.id]?.matches(item) == true
+    }
+
+    func isStalled(_ item: SegmentItem) -> Bool {
+        item.isStalled(thresholdSeconds: stalledThreshold.seconds)
+    }
+
+    func isActionableFailure(_ item: SegmentItem) -> Bool {
+        item.status == .failed && !item.isStaleFailure()
+    }
+
+    var visibleSegments: [SegmentItem] {
+        segments.filter { !isDismissed($0) }
+    }
+
+    var hiddenSegments: [SegmentItem] {
+        segments
+            .filter { isDismissed($0) }
+            .sorted { ($0.updatedAt ?? .distantPast) > ($1.updatedAt ?? .distantPast) }
+    }
+
+    func dismiss(_ item: SegmentItem) {
+        dismissedRecords = dismissedStore.dismiss(item)
+    }
+
+    func dismissAll(_ items: [SegmentItem]) {
+        guard !items.isEmpty else { return }
+        dismissedRecords = dismissedStore.dismiss(items)
+    }
+
+    func restore(segmentId: String) {
+        dismissedRecords = dismissedStore.restore(segmentId: segmentId)
+    }
+
+    func restoreAll() {
+        dismissedRecords = dismissedStore.restoreAll()
     }
 
     var currentUsername: String? {
@@ -185,17 +235,13 @@ final class MonitorStore: ObservableObject {
         activeAvailableGroups + otherAvailableGroups
     }
 
-    var preferredDatasetGroupId: String? {
-        activeAvailableGroups.first?.id ?? otherAvailableGroups.first?.id
-    }
-
     var organizationName: String? {
         let name = credits?.organization?.name.trimmingCharacters(in: .whitespacesAndNewlines)
         return (name?.isEmpty == false) ? name : nil
     }
 
     var activeBatchProgress: (done: Int, total: Int) {
-        let activeItems = segments.filter { $0.status == .inProgress || $0.status == .queued }
+        let activeItems = visibleSegments.filter { $0.status == .inProgress || $0.status == .queued }
         var done = 0
         var total = 0
         for item in activeItems {
@@ -205,31 +251,62 @@ final class MonitorStore: ObservableObject {
         return (done, total)
     }
 
+    func operationalRank(_ item: SegmentItem) -> Int {
+        switch item.status {
+        case .inProgress:
+            return (item.chunks.failedChunks > 0 || isStalled(item)) ? 0 : 1
+        case .failed:
+            return isActionableFailure(item) ? 2 : 4
+        case .queued:
+            return 3
+        case .successful:
+            return 4
+        case .cancelled:
+            return 5
+        }
+    }
+
     var attentionSegments: [SegmentItem] {
-        let pool = segments.filter { item in
+        let pool = visibleSegments.filter { item in
             if selectedGroupId != "all" && item.groupId != selectedGroupId {
                 return false
             }
-            return item.status == .failed || item.status == .inProgress
+            return isActionableFailure(item) || item.status == .inProgress
         }
-        return pool.sorted { lhs, rhs in
-            let lWarn = lhs.status == .failed || lhs.chunks.failedChunks > 0 || lhs.isStalled()
-            let rWarn = rhs.status == .failed || rhs.chunks.failedChunks > 0 || rhs.isStalled()
-            if lWarn != rWarn { return lWarn && !rWarn }
-            if lhs.status.sortOrder != rhs.status.sortOrder {
-                return lhs.status.sortOrder < rhs.status.sortOrder
+        let failed = pool
+            .filter { isActionableFailure($0) }
+            .sorted { ($0.updatedAt ?? .distantPast) > ($1.updatedAt ?? .distantPast) }
+        let running = pool
+            .filter { $0.status == .inProgress }
+            .sorted { lhs, rhs in
+                let lWarn = lhs.chunks.failedChunks > 0 || isStalled(lhs)
+                let rWarn = rhs.chunks.failedChunks > 0 || isStalled(rhs)
+                if lWarn != rWarn { return lWarn && !rWarn }
+                return (lhs.updatedAt ?? .distantPast) > (rhs.updatedAt ?? .distantPast)
             }
-            return (lhs.updatedAt ?? .distantPast) > (rhs.updatedAt ?? .distantPast)
+
+        // Keep live work visible even when there are multiple historical failures
+        var result: [SegmentItem] = []
+        if let latestFailed = failed.first {
+            result.append(latestFailed)
         }
+        result.append(contentsOf: running.prefix(3 - result.count))
+        if result.count < 3 {
+            let remainingFailed = failed.dropFirst(result.contains(where: { $0.status == .failed }) ? 1 : 0)
+            result.append(contentsOf: remainingFailed.prefix(3 - result.count))
+        }
+        return result
     }
 
     var alertSegments: [SegmentItem] {
         let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return segments.filter { item in
+        return visibleSegments.filter { item in
             if selectedGroupId != "all" && item.groupId != selectedGroupId {
                 return false
             }
-            let isAlert = item.status == .failed || item.chunks.failedChunks > 0 || item.isStalled()
+            let isAlert = isActionableFailure(item)
+                || (item.status == .inProgress && item.chunks.failedChunks > 0)
+                || isStalled(item)
             guard isAlert else { return false }
             if !query.isEmpty {
                 let localNote = notes[item.id] ?? ""
@@ -259,8 +336,10 @@ final class MonitorStore: ObservableObject {
     }
 
     var alertCount: Int {
-        segments.reduce(0) { partial, item in
-            let isAlert = item.status == .failed || item.chunks.failedChunks > 0 || item.isStalled()
+        visibleSegments.reduce(0) { partial, item in
+            let isAlert = isActionableFailure(item)
+                || (item.status == .inProgress && item.chunks.failedChunks > 0)
+                || isStalled(item)
             return partial + (isAlert ? 1 : 0)
         }
     }
@@ -268,7 +347,7 @@ final class MonitorStore: ObservableObject {
     var filteredSegments: [SegmentItem] {
         let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
 
-        return segments.filter { item in
+        return visibleSegments.filter { item in
             if !showCancelled && item.status == .cancelled {
                 return false
             }
@@ -305,19 +384,31 @@ final class MonitorStore: ObservableObject {
         return grouped.compactMap { groupId, items in
             guard let name = items.first?.groupName else { return nil }
             let sortedItems = items.sorted { lhs, rhs in
-                if lhs.status.sortOrder != rhs.status.sortOrder {
-                    return lhs.status.sortOrder < rhs.status.sortOrder
-                }
+                let lRank = operationalRank(lhs)
+                let rRank = operationalRank(rhs)
+                if lRank != rRank { return lRank < rRank }
                 return (lhs.updatedAt ?? .distantPast) > (rhs.updatedAt ?? .distantPast)
             }
             return GroupSection(id: groupId, name: name, items: sortedItems)
         }
         .sorted { lhs, rhs in
-            let lActive = lhs.runningChunks > 0 || lhs.failedChunks > 0
-            let rActive = rhs.runningChunks > 0 || rhs.failedChunks > 0
-            if lActive != rActive { return lActive && !rActive }
+            let lTier = groupPriorityTier(lhs)
+            let rTier = groupPriorityTier(rhs)
+            if lTier != rTier { return lTier < rTier }
             return (lhs.lastUpdated ?? .distantPast) > (rhs.lastUpdated ?? .distantPast)
         }
+    }
+
+    private func groupPriorityTier(_ section: GroupSection) -> Int {
+        let hasLiveOrActionableFail = section.items.contains {
+            ($0.status == .inProgress && !isStalled($0)) || isActionableFailure($0)
+        }
+        if hasLiveOrActionableFail { return 0 }
+        let hasStalledOrQueued = section.items.contains {
+            isStalled($0) || $0.status == .queued
+        }
+        if hasStalledOrQueued { return 1 }
+        return 2
     }
 
     var statusSections: [StatusSection] {
@@ -333,7 +424,7 @@ final class MonitorStore: ObservableObject {
     }
 
     func count(for status: EffectiveStatus) -> Int {
-        segments.reduce(0) { partial, item in
+        visibleSegments.reduce(0) { partial, item in
             if selectedGroupId != "all" && item.groupId != selectedGroupId {
                 return partial
             }
@@ -342,15 +433,15 @@ final class MonitorStore: ObservableObject {
     }
 
     var activeCount: Int {
-        segments.filter { $0.status == .inProgress }.count
+        visibleSegments.filter { $0.status == .inProgress }.count
     }
 
     var queuedCount: Int {
-        segments.filter { $0.status == .queued }.count
+        visibleSegments.filter { $0.status == .queued }.count
     }
 
     var failedCount: Int {
-        segments.filter { $0.status == .failed }.count
+        visibleSegments.filter { isActionableFailure($0) }.count
     }
 
     var menuBarLabel: String {
@@ -417,7 +508,6 @@ final class MonitorStore: ObservableObject {
         segments = []
         filterGroups = []
         credits = nil
-        groupDatasets = []
         lastUpdatedAt = nil
         lastError = nil
         transitionDetector.reset()
@@ -453,91 +543,31 @@ final class MonitorStore: ObservableObject {
             self.lastUpdatedAt = Date()
             self.lastError = nil
 
+            // Auto-resurface any dismissed segments whose status or updatedAt changed on the server
+            var updatedDismissals = self.dismissedRecords
+            var pruned = false
+            for item in mapped {
+                if let record = updatedDismissals[item.id], !record.matches(item) {
+                    updatedDismissals.removeValue(forKey: item.id)
+                    pruned = true
+                }
+            }
+            if pruned {
+                self.dismissedRecords = updatedDismissals
+                dismissedStore.saveAll(updatedDismissals)
+            }
+
             if forceReset {
                 transitionDetector.reset()
             }
             let transitions = transitionDetector.process(segments: mapped)
             NotificationService.shared.send(transitions: transitions, language: self.lang)
-
-            if viewMode == .datasets && selectedGroupId != "all" {
-                await loadDatasetsForSelectedGroup()
-            }
         } catch APIError.unauthorized, APIError.missingCookies {
             self.authState = .sessionExpired
             self.lastError = APIError.unauthorized.localizedDescription
             stopPollingLoop()
         } catch {
             self.lastError = error.localizedDescription
-        }
-    }
-
-    func loadDatasetsForSelectedGroup() async {
-        guard case .authenticated = authState else { return }
-        guard selectedGroupId != "all" else {
-            groupDatasets = []
-            return
-        }
-
-        isLoadingDatasets = true
-        defer { isLoadingDatasets = false }
-
-        do {
-            let detail = try await apiClient.fetchDatasetGroupDetail(groupId: selectedGroupId)
-            let datasets = detail.datasets ?? []
-
-            var summaries: [DatasetAlignmentSummary] = []
-            summaries.reserveCapacity(datasets.count)
-
-            await withTaskGroup(of: DatasetAlignmentSummary.self) { group in
-                for dataset in datasets {
-                    group.addTask { [apiClient] in
-                        let alignmentDTOs = (try? await apiClient.fetchAlignments(datasetId: dataset.id)) ?? []
-                        let alignmentItems = alignmentDTOs
-                            .map { dto in
-                                AlignmentItem(
-                                    id: dto.id,
-                                    datasetId: dataset.id,
-                                    name: dto.name ?? dto.dataFlow?.name ?? dto.id,
-                                    status: (dto.status ?? "UNKNOWN").uppercased(),
-                                    type: dto.type,
-                                    dataFlowName: dto.dataFlow?.name,
-                                    creatorUsername: dto.creator?.username,
-                                    matchedStreamsCount: dto.streams?.matchedStreams?.count,
-                                    lastUpdatedAt: DateFormatting.parseUTC(dto.lastUpdatedAt ?? dto.createdAt)
-                                )
-                            }
-                            .sorted { ($0.lastUpdatedAt ?? .distantPast) > ($1.lastUpdatedAt ?? .distantPast) }
-
-                        return DatasetAlignmentSummary(
-                            id: dataset.id,
-                            name: dataset.name,
-                            shortName: DateFormatting.shortDatasetName(dataset.name),
-                            status: (dataset.status ?? "UNKNOWN").uppercased(),
-                            comment: (dataset.comment ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
-                            numberOfFrames: dataset.numberOfFrames,
-                            fps: dataset.fps,
-                            previewStatus: dataset.currentVideoPreviewDataFlowRunStatus,
-                            whiteBalanceStatus: dataset.currentWhiteBalanceDataFlowRunStatus,
-                            conversionStatus: dataset.currentDatasetConversionDataFlowRunStatus,
-                            lastUpdatedAt: DateFormatting.parseUTC(dataset.lastUpdatedAt),
-                            alignments: alignmentItems
-                        )
-                    }
-                }
-
-                for await summary in group {
-                    summaries.append(summary)
-                }
-            }
-
-            groupDatasets = summaries.sorted {
-                ($0.lastUpdatedAt ?? .distantPast) > ($1.lastUpdatedAt ?? .distantPast)
-            }
-        } catch APIError.unauthorized, APIError.missingCookies {
-            authState = .sessionExpired
-            stopPollingLoop()
-        } catch {
-            lastError = error.localizedDescription
         }
     }
 

@@ -19,8 +19,8 @@ struct GraciaMonitorApp: App {
         Window("Gracia Monitor", id: "main") {
             MainWindowView(store: store, updateManager: updateManager)
         }
-        .defaultSize(width: 1140, height: 740)
-        .windowStyle(.titleBar)
+        .defaultSize(width: 1180, height: 760)
+        .windowStyle(.hiddenTitleBar)
         .commands {
             CommandGroup(after: .appInfo) {
                 Button(store.lang == .ru ? "Проверить обновления..." : "Check for Updates...") {
@@ -40,15 +40,10 @@ struct GraciaMonitorApp: App {
                 }
                 .keyboardShortcut("1", modifiers: .command)
 
-                Button(ViewMode.datasets.title(in: store.lang)) {
-                    store.viewMode = .datasets
-                }
-                .keyboardShortcut("2", modifiers: .command)
-
                 Button(ViewMode.alerts.title(in: store.lang)) {
                     store.viewMode = .alerts
                 }
-                .keyboardShortcut("3", modifiers: .command)
+                .keyboardShortcut("2", modifiers: .command)
 
                 Divider()
 
@@ -64,17 +59,10 @@ struct GraciaMonitorApp: App {
         MenuBarExtra {
             MenuBarContentView(store: store, updateManager: updateManager)
         } label: {
-            HStack(spacing: 4) {
-                Image(
-                    systemName: updateManager.availableRelease != nil
-                        ? "arrow.down.circle.fill"
-                        : (store.failedCount > 0 ? "exclamationmark.triangle.fill" : "circle.grid.2x2.fill")
-                )
-                if !store.menuBarLabel.isEmpty {
-                    Text(store.menuBarLabel)
-                        .monospacedDigit()
-                }
-            }
+            Image(nsImage: MenuBarIconFactory.icon(
+                hasAlert: store.failedCount > 0 || updateManager.availableRelease != nil
+            ))
+            .accessibilityLabel("Gracia Monitor")
         }
         .menuBarExtraStyle(.window)
     }

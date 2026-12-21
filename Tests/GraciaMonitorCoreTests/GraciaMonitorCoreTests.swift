@@ -310,8 +310,8 @@ struct GraciaMonitorCoreTests {
         ))
         #expect(runningStalled.isStalled(now: base))
         #expect(runningStalled.stalledMinutes(now: base) == 60)
-        #expect(L10n.autoWarning(for: runningStalled, in: .en, now: base) == "Stalled 60m")
-        #expect(L10n.autoWarning(for: runningStalled, in: .ru, now: base) == "Завис 60 мин")
+        #expect(L10n.autoWarning(for: runningStalled, in: .en, now: base) == "Stalled 1h")
+        #expect(L10n.autoWarning(for: runningStalled, in: .ru, now: base) == "Завис 1 ч")
 
         let runningFresh = SegmentItem(dto: TrainedSegmentDTO(
             id: "seg-fresh",
@@ -319,5 +319,86 @@ struct GraciaMonitorCoreTests {
             updatedAt: "2026-12-21T15:45:00"
         ))
         #expect(!runningFresh.isStalled(now: base))
+    }
+
+    @Test("DismissedSegmentsStore persists and auto-resurfaces on status or updatedAt change")
+    func dismissedSegmentsAutoResurface() {
+        let suiteName = "com.erikrikka.gracia-monitor.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = DismissedSegmentsStore(defaults: defaults)
+        let original = SegmentItem(dto: TrainedSegmentDTO(
+            id: "seg-d1",
+            status: "FAILED",
+            updatedAt: "2026-12-18T14:41:00"
+        ))
+        let saved = store.dismiss(original)
+        #expect(saved["seg-d1"]?.matches(original) == true)
+
+        let reloaded = store.loadAll()
+        #expect(reloaded["seg-d1"]?.matches(original) == true)
+
+        let updatedTime = SegmentItem(dto: TrainedSegmentDTO(
+            id: "seg-d1",
+            status: "FAILED",
+            updatedAt: "2026-12-22T01:00:00"
+        ))
+        #expect(reloaded["seg-d1"]?.matches(updatedTime) == false)
+
+        let updatedStatus = SegmentItem(dto: TrainedSegmentDTO(
+            id: "seg-d1",
+            status: "IN_PROGRESS",
+            updatedAt: "2026-12-18T14:41:00"
+        ))
+        #expect(reloaded["seg-d1"]?.matches(updatedStatus) == false)
+
+        let afterRestore = store.restore(segmentId: "seg-d1")
+        #expect(afterRestore.isEmpty)
+    }
+
+    @Test("Detects stale failures older than 48 hours")
+    func staleFailureDetection() throws {
+        let base = try #require(DateFormatting.parseUTC("2026-12-22T12:00:00Z"))
+        let recentFail = SegmentItem(dto: TrainedSegmentDTO(
+            id: "seg-rf",
+            status: "FAILED",
+            updatedAt: "2026-12-21T12:00:00"
+        ))
+        let staleFail = SegmentItem(dto: TrainedSegmentDTO(
+            id: "seg-sf",
+            status: "FAILED",
+            updatedAt: "2026-12-20T11:59:00"
+        ))
+        let oldRunning = SegmentItem(dto: TrainedSegmentDTO(
+            id: "seg-or",
+            status: "IN_PROGRESS",
+            updatedAt: "2026-12-18T00:00:00"
+        ))
+        #expect(!recentFail.isStaleFailure(now: base))
+        #expect(staleFail.isStaleFailure(now: base))
+        #expect(!oldRunning.isStaleFailure(now: base))
+    }
+
+    @Test("Formats stalled durations in minutes, hours, and days")
+    func stalledWarningFormatting() {
+        #expect(L10n.stalledWarning(minutes: 45, in: .en) == "Stalled 45m")
+        #expect(L10n.stalledWarning(minutes: 45, in: .ru) == "Завис 45 мин")
+        #expect(L10n.stalledWarning(minutes: 1275, in: .en) == "Stalled 21h")
+        #expect(L10n.stalledWarning(minutes: 1275, in: .ru) == "Завис 21 ч")
+        #expect(L10n.stalledWarning(minutes: 3000, in: .en) == "Stalled 2d")
+        #expect(L10n.stalledWarning(minutes: 3000, in: .ru) == "Завис 2 дн")
+    }
+
+    @Test("Respects custom stalledThresholdSeconds in autoWarning")
+    func customStalledThreshold() throws {
+        let base = try #require(DateFormatting.parseUTC("2026-12-22T16:00:00Z"))
+        let running90m = SegmentItem(dto: TrainedSegmentDTO(
+            id: "seg-90m",
+            status: "IN_PROGRESS",
+            updatedAt: "2026-12-22T14:30:00"
+        ))
+        #expect(L10n.autoWarning(for: running90m, in: .en, now: base, stalledThresholdSeconds: 45 * 60) == "Stalled 1h")
+        #expect(L10n.autoWarning(for: running90m, in: .en, now: base, stalledThresholdSeconds: 120 * 60) == nil)
     }
 }

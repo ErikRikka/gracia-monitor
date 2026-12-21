@@ -64,7 +64,23 @@ public enum L10n {
     }
 
     public static func stalledWarning(minutes: Int, in lang: ResolvedLanguage) -> String {
-        lang == .ru ? "Завис \(minutes) мин" : "Stalled \(minutes)m"
+        if minutes < 60 {
+            return lang == .ru ? "Завис \(minutes) мин" : "Stalled \(minutes)m"
+        }
+        if minutes < 48 * 60 {
+            let hours = minutes / 60
+            return lang == .ru ? "Завис \(hours) ч" : "Stalled \(hours)h"
+        }
+        let days = minutes / (24 * 60)
+        return lang == .ru ? "Завис \(days) дн" : "Stalled \(days)d"
+    }
+
+    public static func stalledThresholdLabel(_ minutes: Int, in lang: ResolvedLanguage) -> String {
+        if minutes < 60 {
+            return lang == .ru ? "\(minutes) м" : "\(minutes)m"
+        }
+        let hours = minutes / 60
+        return lang == .ru ? "\(hours) ч" : "\(hours)h"
     }
 
     public static func refreshIntervalLabel(_ seconds: Int, in lang: ResolvedLanguage) -> String {
@@ -77,12 +93,13 @@ public enum L10n {
     public static func autoWarning(
         for item: SegmentItem,
         in lang: ResolvedLanguage,
-        now: Date = Date()
+        now: Date = Date(),
+        stalledThresholdSeconds: TimeInterval = 45 * 60
     ) -> String? {
         if (item.status == .inProgress || item.status == .queued) && item.chunks.failedChunks > 0 {
             return failedChunks(item.chunks.failedChunks, in: lang)
         }
-        if let mins = item.stalledMinutes(now: now) {
+        if let mins = item.stalledMinutes(now: now, thresholdSeconds: stalledThresholdSeconds) {
             return stalledWarning(minutes: mins, in: lang)
         }
         if item.poolQueue && item.status == .queued {

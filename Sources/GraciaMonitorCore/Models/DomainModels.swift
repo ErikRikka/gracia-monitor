@@ -203,6 +203,11 @@ public struct SegmentItem: Sendable, Identifiable, Equatable {
         return max(1, Int(now.timeIntervalSince(updatedAt) / 60))
     }
 
+    public func isStaleFailure(now: Date = Date(), maxAgeSeconds: TimeInterval = 48 * 3600) -> Bool {
+        guard status == .failed, let updatedAt else { return false }
+        return now.timeIntervalSince(updatedAt) >= maxAgeSeconds
+    }
+
     public var webURL: URL? {
         URL(string: "https://gracia.ai/training-segment/\(id)")
     }
@@ -348,90 +353,5 @@ public struct StatusSection: Sendable, Identifiable, Equatable {
     public init(status: EffectiveStatus, items: [SegmentItem]) {
         self.status = status
         self.items = items
-    }
-}
-
-public struct DatasetAlignmentSummary: Sendable, Identifiable, Equatable {
-    public let id: String
-    public let name: String
-    public let shortName: String
-    public let status: String
-    public let comment: String
-    public let numberOfFrames: Int?
-    public let fps: Double?
-    public let previewStatus: String?
-    public let whiteBalanceStatus: String?
-    public let conversionStatus: String?
-    public let lastUpdatedAt: Date?
-    public let alignments: [AlignmentItem]
-
-    public var webURL: URL? {
-        URL(string: "https://gracia.ai/dataset/\(id)")
-    }
-
-    public init(
-        id: String,
-        name: String,
-        shortName: String,
-        status: String,
-        comment: String,
-        numberOfFrames: Int?,
-        fps: Double?,
-        previewStatus: String?,
-        whiteBalanceStatus: String?,
-        conversionStatus: String?,
-        lastUpdatedAt: Date?,
-        alignments: [AlignmentItem]
-    ) {
-        self.id = id
-        self.name = name
-        self.shortName = shortName
-        self.status = status
-        self.comment = comment
-        self.numberOfFrames = numberOfFrames
-        self.fps = fps
-        self.previewStatus = previewStatus
-        self.whiteBalanceStatus = whiteBalanceStatus
-        self.conversionStatus = conversionStatus
-        self.lastUpdatedAt = lastUpdatedAt
-        self.alignments = alignments
-    }
-}
-
-public struct AlignmentItem: Sendable, Identifiable, Equatable {
-    public let id: String
-    public let datasetId: String
-    public let name: String
-    public let status: String
-    public let type: String?
-    public let dataFlowName: String?
-    public let creatorUsername: String?
-    public let matchedStreamsCount: Int?
-    public let lastUpdatedAt: Date?
-
-    public var webURL: URL? {
-        URL(string: "https://gracia.ai/dataset/\(datasetId)/alignment/\(id)")
-    }
-
-    public init(
-        id: String,
-        datasetId: String,
-        name: String,
-        status: String,
-        type: String?,
-        dataFlowName: String?,
-        creatorUsername: String?,
-        matchedStreamsCount: Int?,
-        lastUpdatedAt: Date?
-    ) {
-        self.id = id
-        self.datasetId = datasetId
-        self.name = name
-        self.status = status
-        self.type = type
-        self.dataFlowName = dataFlowName
-        self.creatorUsername = creatorUsername
-        self.matchedStreamsCount = matchedStreamsCount
-        self.lastUpdatedAt = lastUpdatedAt
     }
 }

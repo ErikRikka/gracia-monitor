@@ -5,6 +5,7 @@ struct ChunkSparkBar: View {
     let item: SegmentItem
     var width: CGFloat = 104
     var height: CGFloat = 8
+    var language: ResolvedLanguage = .en
 
     var body: some View {
         Group {
@@ -19,6 +20,27 @@ struct ChunkSparkBar: View {
             }
         }
         .frame(width: width, height: height)
+        .help(chunkTooltipText)
+    }
+
+    private var chunkTooltipText: String {
+        guard item.chunks.isParallelized, !item.chunks.effectiveChunks.isEmpty else {
+            if let fraction = item.frameProgressFraction, item.status == .inProgress {
+                return "\(item.rangeFormatted) · \(Int((fraction * 100).rounded()))%"
+            }
+            return item.status.title(in: language)
+        }
+        let lines = item.chunks.effectiveChunks.prefix(24).map { chunk in
+            let range = DateFormatting.formatFrameRange(
+                start: chunk.rangeStart,
+                end: chunk.rangeEnd,
+                stride: chunk.rangeStride
+            )
+            let status = SegmentItem.deriveEffectiveStatus(rawStatus: chunk.status, runningChunks: 0).title(in: language)
+            let attempt = (chunk.attemptNumber ?? 1) > 1 ? " (try \(chunk.attemptNumber ?? 1))" : ""
+            return "\(range): \(status)\(attempt)"
+        }
+        return lines.joined(separator: "\n")
     }
 
     private var discreteBlocks: some View {
@@ -34,7 +56,7 @@ struct ChunkSparkBar: View {
             if missing > 0 {
                 ForEach(0..<missing, id: \.self) { _ in
                     RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                        .fill(Theme.lineStrong.opacity(0.45))
+                        .fill(Color(hex: 0x2C2C34))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
@@ -84,7 +106,7 @@ struct ChunkSparkBar: View {
         case "SUCCESSFUL": return Theme.okGreen
         case "IN_PROGRESS": return Theme.runningBlue
         case "FAILED", "DELETING_FAILED": return Theme.errorRed
-        default: return Theme.lineStrong.opacity(0.55)
+        default: return Color(hex: 0x2C2C34)
         }
     }
 }
@@ -111,7 +133,10 @@ struct SegmentTableView: View {
     let notes: [String: String]
     let language: ResolvedLanguage
     let showGroupHeaders: Bool
+    var stalledThresholdSeconds: TimeInterval = 45 * 60
     let onSaveNote: (String, String) -> Void
+    var onDismiss: ((SegmentItem) -> Void)? = nil
+    var onDismissGroup: ((GroupSection) -> Void)? = nil
 
     @StateObject private var collapseState = TableCollapseState()
 
@@ -132,7 +157,9 @@ struct SegmentTableView: View {
                                         note: notes[item.id] ?? "",
                                         language: language,
                                         isAlternate: index.isMultiple(of: 2) == false,
-                                        onSaveNote: { onSaveNote($0, item.id) }
+                                        stalledThresholdSeconds: stalledThresholdSeconds,
+                                        onSaveNote: { onSaveNote($0, item.id) },
+                                        onDismiss: onDismiss.map { handler in { handler(item) } }
                                     )
                                 }
                             }
@@ -145,7 +172,9 @@ struct SegmentTableView: View {
                                 note: notes[item.id] ?? "",
                                 language: language,
                                 isAlternate: index.isMultiple(of: 2) == false,
-                                onSaveNote: { onSaveNote($0, item.id) }
+                                stalledThresholdSeconds: stalledThresholdSeconds,
+                                onSaveNote: { onSaveNote($0, item.id) },
+                                onDismiss: onDismiss.map { handler in { handler(item) } }
                             )
                         }
                     }
@@ -157,19 +186,19 @@ struct SegmentTableView: View {
     private var columnHeader: some View {
         HStack(spacing: 12) {
             Text(language == .ru ? "СТАТУС" : "STATUS")
-                .frame(width: 92, alignment: .leading)
+                .frame(width: 84, alignment: .leading)
             Text(language == .ru ? "ДАТАСЕТ" : "DATASET")
-                .frame(minWidth: 160, maxWidth: 260, alignment: .leading)
+                .frame(minWidth: 205, maxWidth: 300, alignment: .leading)
             Text(language == .ru ? "ДИАПАЗОН" : "RANGE")
-                .frame(width: 98, alignment: .leading)
+                .frame(width: 94, alignment: .leading)
             Text(language == .ru ? "ЭЛАЙН" : "ALIGNMENT")
-                .frame(width: 110, alignment: .leading)
+                .frame(width: 108, alignment: .leading)
             Text(language == .ru ? "ПРОГРЕСС" : "PROGRESS")
-                .frame(width: 158, alignment: .leading)
+                .frame(width: 152, alignment: .leading)
             Text(language == .ru ? "КОММЕНТАРИЙ" : "COMMENT")
                 .frame(maxWidth: .infinity, alignment: .leading)
             Text(language == .ru ? "ОБНОВЛЁН" : "UPDATED")
-                .frame(width: 96, alignment: .trailing)
+                .frame(width: 126, alignment: .trailing)
         }
         .tabularMono(size: 9.5, weight: .medium)
         .foregroundColor(Theme.muted)
@@ -215,13 +244,25 @@ struct SegmentTableView: View {
             )
             .frame(width: 96)
 
-            if section.failedChunks > 0 {
-                Text(language == .ru ? "\(section.failedChunks) ошиб." : "\(section.failedChunks) failed")
-                    .tabularMono(size: 9.5, weight: .bold)
-                    .foregroundColor(Theme.ground)
+            let groupRunningCount = section.items.filter { $0.status == .inProgress }.count
+            let groupFailedCount = section.items.filter { $0.status == .failed }.count
+
+            if groupRunningCount > 0 {
+                Text(language == .ru ? "\(groupRunningCount) в работе" : "\(groupRunningCount) running")
+                    .tabularMono(size: 9.5, weight: .medium)
+                    .foregroundColor(Theme.runningBlue)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 1.5)
-                    .background(Capsule(style: .continuous).fill(Theme.errorRed))
+                    .background(Capsule(style: .continuous).fill(Theme.runningBlue.opacity(0.14)))
+            }
+
+            if groupFailedCount > 0 {
+                Text(language == .ru ? "\(groupFailedCount) ошиб." : "\(groupFailedCount) failed")
+                    .tabularMono(size: 9.5, weight: .medium)
+                    .foregroundColor(Theme.errorRed)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1.5)
+                    .background(Capsule(style: .continuous).fill(Theme.errorRed.opacity(0.14)))
             }
 
             Spacer()
@@ -247,6 +288,19 @@ struct SegmentTableView: View {
                 .frame(height: 1),
             alignment: .bottom
         )
+        .contextMenu {
+            if let groupURL = section.groupWebURL {
+                Button(language == .ru ? "Открыть группу в Chrome" : "Open Group in Chrome") {
+                    BrowserOpener.open(groupURL)
+                }
+            }
+            if let onDismissGroup {
+                Divider()
+                Button(language == .ru ? "Скрыть все сегменты группы" : "Hide Group Segments") {
+                    onDismissGroup(section)
+                }
+            }
+        }
     }
 }
 
@@ -255,13 +309,15 @@ private struct SegmentTableRowView: View {
     let note: String
     let language: ResolvedLanguage
     let isAlternate: Bool
+    var stalledThresholdSeconds: TimeInterval = 45 * 60
     let onSaveNote: (String) -> Void
+    var onDismiss: (() -> Void)? = nil
 
     @StateObject private var ui = RowUIState()
 
     private var warningText: String? {
         if !note.isEmpty { return note }
-        return L10n.autoWarning(for: item, in: language)
+        return L10n.autoWarning(for: item, in: language, stalledThresholdSeconds: stalledThresholdSeconds)
     }
 
     private var progressLabel: String {
@@ -287,36 +343,36 @@ private struct SegmentTableRowView: View {
                     .foregroundColor(statusColor)
                     .lineLimit(1)
             }
-            .frame(width: 92, alignment: .leading)
+            .frame(width: 84, alignment: .leading)
 
             Text(item.shortDatasetName)
                 .font(.system(size: 11.5, weight: .medium))
                 .foregroundColor(Theme.ink)
                 .lineLimit(1)
                 .truncationMode(.middle)
-                .frame(minWidth: 160, maxWidth: 260, alignment: .leading)
+                .frame(minWidth: 205, maxWidth: 300, alignment: .leading)
 
             Text(item.rangeFormatted)
                 .tabularMono(size: 10.5)
                 .foregroundColor(Theme.ink)
                 .lineLimit(1)
-                .frame(width: 98, alignment: .leading)
+                .frame(width: 94, alignment: .leading)
 
             Text(item.alignmentName ?? "—")
                 .tabularMono(size: 10.5)
                 .foregroundColor(Theme.muted)
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .frame(width: 110, alignment: .leading)
+                .frame(width: 108, alignment: .leading)
 
             HStack(spacing: 8) {
-                ChunkSparkBar(item: item, width: 100, height: 7)
+                ChunkSparkBar(item: item, width: 96, height: 7, language: language)
                 Text(progressLabel)
                     .tabularMono(size: 10, weight: .medium)
                     .foregroundColor(Theme.muted)
                     .frame(width: 48, alignment: .leading)
             }
-            .frame(width: 158, alignment: .leading)
+            .frame(width: 152, alignment: .leading)
 
             HStack(spacing: 6) {
                 if let warningText {
@@ -381,12 +437,26 @@ private struct SegmentTableRowView: View {
                     .lineLimit(1)
 
                 if ui.isHovered {
+                    if let onDismiss {
+                        Button {
+                            onDismiss()
+                        } label: {
+                            CrossShape()
+                                .stroke(Theme.muted, style: StrokeStyle(lineWidth: 1.3, lineCap: .round))
+                                .frame(width: 8, height: 8)
+                                .frame(width: 18, height: 18)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(language == .ru ? "Скрыть сегмент" : "Hide segment")
+                    }
+
                     ExternalArrowShape()
                         .stroke(Theme.ink, style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
                         .frame(width: 10, height: 10)
                 }
             }
-            .frame(width: 96, alignment: .trailing)
+            .frame(width: 126, alignment: .trailing)
         }
         .padding(.horizontal, 16)
         .frame(height: 36)
@@ -433,6 +503,12 @@ private struct SegmentTableRowView: View {
             Button(language == .ru ? "Скопировать ID сегмента" : "Copy Segment ID") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(item.id, forType: .string)
+            }
+            if let onDismiss {
+                Divider()
+                Button(language == .ru ? "Скрыть сегмент" : "Hide Segment") {
+                    onDismiss()
+                }
             }
         }
     }

@@ -61,21 +61,6 @@ enum Theme {
         case .cancelled: return statusCancelled
         }
     }
-
-    static func color(forRawStatus raw: String?) -> Color {
-        switch raw?.uppercased() {
-        case "SUCCESSFUL", "COMPLETED", "DONE":
-            return statusDone
-        case "IN_PROGRESS", "RUNNING", "PROCESSING":
-            return statusRunning
-        case "FAILED", "ERROR", "DELETING_FAILED":
-            return statusFailed
-        case "QUEUED", "INITIALIZED", "PENDING":
-            return statusQueued
-        default:
-            return statusCancelled
-        }
-    }
 }
 
 extension Color {

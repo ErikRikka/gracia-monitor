@@ -109,6 +109,17 @@ struct SegmentGridView: View {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .stroke(Theme.line, lineWidth: 1)
             )
+            .contextMenu {
+                if let groupURL = section.groupWebURL {
+                    Button(lang == .ru ? "Открыть группу в Chrome" : "Open Group in Chrome") {
+                        BrowserOpener.open(groupURL)
+                    }
+                }
+                Divider()
+                Button(lang == .ru ? "Скрыть группу" : "Hide Group") {
+                    store.dismissAll(section.items)
+                }
+            }
 
             if !isCollapsed {
                 LazyVGrid(columns: columns, spacing: 12) {
@@ -118,7 +129,9 @@ struct SegmentGridView: View {
                             note: store.note(for: item.id),
                             language: lang,
                             hideCreator: store.onlyMine,
-                            onSaveNote: { store.setNote($0, for: item.id) }
+                            stalledThresholdSeconds: store.stalledThreshold.seconds,
+                            onSaveNote: { store.setNote($0, for: item.id) },
+                            onDismiss: { store.dismiss(item) }
                         )
                     }
                 }

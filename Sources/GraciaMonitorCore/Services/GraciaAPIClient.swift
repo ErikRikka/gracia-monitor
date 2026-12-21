@@ -114,22 +114,6 @@ public actor GraciaAPIClient {
         return try await getJSON(url: url, as: OrganizationCreditsDTO.self)
     }
 
-    public func fetchDatasetGroupDetail(groupId: String) async throws -> DatasetGroupDetailDTO {
-        let encoded = groupId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? groupId
-        let url = Self.marketBaseURL.appendingPathComponent("orchestrator/api/dataset-groups/\(encoded)")
-        return try await getJSON(url: url, as: DatasetGroupDetailDTO.self)
-    }
-
-    public func fetchAlignments(datasetId: String) async throws -> [AlignmentDetailDTO] {
-        var components = URLComponents(
-            url: Self.marketBaseURL.appendingPathComponent("orchestrator/api/alignments/list"),
-            resolvingAgainstBaseURL: false
-        )
-        components?.queryItems = [URLQueryItem(name: "datasetId", value: datasetId)]
-        guard let url = components?.url else { throw APIError.invalidURL }
-        return try await getJSON(url: url, as: [AlignmentDetailDTO].self)
-    }
-
     private func getJSON<T: Decodable>(url: URL, as type: T.Type) async throws -> T {
         let data = try await sendWithRefresh(url: url, method: "GET")
         do {

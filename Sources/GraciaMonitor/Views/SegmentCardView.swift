@@ -63,13 +63,15 @@ struct SegmentCardView: View {
     let note: String
     let language: ResolvedLanguage
     var hideCreator: Bool = false
+    var stalledThresholdSeconds: TimeInterval = 45 * 60
     let onSaveNote: (String) -> Void
+    var onDismiss: (() -> Void)? = nil
 
     @StateObject private var ui = CardUIState()
 
     private var warningText: String? {
         if !note.isEmpty { return note }
-        return L10n.autoWarning(for: item, in: language)
+        return L10n.autoWarning(for: item, in: language, stalledThresholdSeconds: stalledThresholdSeconds)
     }
 
     private var hasAmberBorder: Bool {
@@ -197,6 +199,20 @@ struct SegmentCardView: View {
                         )
                 }
 
+                if ui.isHovered, let onDismiss {
+                    Button {
+                        onDismiss()
+                    } label: {
+                        CrossShape()
+                            .stroke(Theme.muted, style: StrokeStyle(lineWidth: 1.3, lineCap: .round))
+                            .frame(width: 8, height: 8)
+                            .frame(width: 18, height: 18)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(language == .ru ? "Скрыть сегмент" : "Hide segment")
+                }
+
                 if ui.isHovered || !note.isEmpty {
                     Button {
                         ui.isEditingNote = true
@@ -294,6 +310,12 @@ struct SegmentCardView: View {
             Button(language == .ru ? "Скопировать ID сегмента" : "Copy Segment ID") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(item.id, forType: .string)
+            }
+            if let onDismiss {
+                Divider()
+                Button(language == .ru ? "Скрыть сегмент" : "Hide Segment") {
+                    onDismiss()
+                }
             }
         }
     }
