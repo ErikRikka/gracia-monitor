@@ -56,6 +56,11 @@ swift "${ROOT_DIR}/scripts/make-icon.swift" "${ICONSET_DIR}"
 iconutil -c icns "${ICONSET_DIR}" -o "${RESOURCES_DIR}/AppIcon.icns"
 rm -rf "${ICONSET_DIR}"
 
+if [ -d "${ROOT_DIR}/Resources/Fonts" ]; then
+  mkdir -p "${RESOURCES_DIR}/Fonts"
+  cp "${ROOT_DIR}/Resources/Fonts/"* "${RESOURCES_DIR}/Fonts/"
+fi
+
 cat > "${CONTENTS_DIR}/Info.plist" << EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

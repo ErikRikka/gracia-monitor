@@ -21,78 +21,94 @@ struct MenuBarContentView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
+        VStack(alignment: .leading, spacing: 11) {
+            HStack(spacing: 8) {
+                MonitorLogoMark(size: 20)
                 Text("Gracia Monitor")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(Theme.textPrimary)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundColor(Theme.ink)
+                Text("v\(updateManager.currentVersion)")
+                    .tabularMono(size: 9.5)
+                    .foregroundColor(Theme.dim)
 
                 Spacer()
 
                 if let updated = store.lastUpdatedAt {
                     Text(DateFormatting.formatLocalTimestamp(updated))
                         .tabularMono(size: 10)
-                        .foregroundColor(Theme.textMuted)
+                        .foregroundColor(Theme.muted)
                 }
             }
 
             if let release = updateManager.availableRelease {
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     Text(lang == .ru ? "Доступна v\(release.version)" : "v\(release.version) available")
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundColor(Theme.statusRunning)
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundColor(Theme.ink)
                     Spacer()
                     Button(lang == .ru ? "Обновить" : "Update") {
                         openMainWindow()
                         Task { await updateManager.installUpdate(release, language: lang) }
                     }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.mini)
-                    .tint(Theme.statusRunning)
+                    .buttonStyle(MagentaPrimaryButtonStyle(height: 24))
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
-                .background(Theme.statusRunning.opacity(0.14))
-                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
+                .background(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(Theme.railActiveFill)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .stroke(Theme.magentaMid, lineWidth: 1)
+                )
             }
 
             if let credits = store.credits {
                 HStack(spacing: 12) {
-                    Text("Avail: \(DateFormatting.formatCredits(credits.creditsBalance))")
-                        .tabularMono(size: 10.5, weight: .medium)
-                        .foregroundColor(Theme.statusDone)
-                    Text("Held: \(DateFormatting.formatCredits(credits.heldCreditsBalance))")
-                        .tabularMono(size: 10.5)
-                        .foregroundColor(Theme.textSecondary)
+                    HStack(spacing: 4) {
+                        Text("AVAIL")
+                            .tabularMono(size: 9, weight: .semibold)
+                            .foregroundColor(Theme.muted)
+                        Text(DateFormatting.formatCredits(credits.creditsBalance))
+                            .tabularMono(size: 11, weight: .semibold)
+                            .foregroundColor(Theme.okGreen)
+                    }
+                    HStack(spacing: 4) {
+                        Text("HELD")
+                            .tabularMono(size: 9, weight: .semibold)
+                            .foregroundColor(Theme.muted)
+                        Text(DateFormatting.formatCredits(credits.heldCreditsBalance))
+                            .tabularMono(size: 11)
+                            .foregroundColor(Theme.ink)
+                    }
                 }
             }
 
-            Divider().overlay(Theme.border)
+            Rectangle().fill(Theme.line).frame(height: 1)
 
             switch store.authState {
             case .authenticated:
-                HStack(spacing: 10) {
-                    miniStat(lang == .ru ? "Работа" : "Running", store.activeCount, Theme.statusRunning)
-                    miniStat(lang == .ru ? "Очередь" : "Queued", store.queuedCount, Theme.statusQueued)
-                    miniStat(lang == .ru ? "Ошибки" : "Failed", store.failedCount, Theme.statusFailed)
+                HStack(spacing: 8) {
+                    miniStat(lang == .ru ? "Работа" : "Running", store.activeCount, Theme.runningBlue)
+                    miniStat(lang == .ru ? "Очередь" : "Queued", store.queuedCount, Theme.muted)
+                    miniStat(lang == .ru ? "Ошибки" : "Failed", store.failedCount, Theme.errorRed)
                 }
 
                 if highlightedSegments.isEmpty {
                     Text(lang == .ru ? "Активных сегментов нет" : "No active segments")
                         .font(.system(size: 11))
-                        .foregroundColor(Theme.textMuted)
+                        .foregroundColor(Theme.muted)
                         .padding(.vertical, 6)
                 } else {
-                    VStack(spacing: 4) {
+                    VStack(spacing: 3) {
                         ForEach(highlightedSegments) { item in
-                            HStack(spacing: 6) {
-                                Circle()
-                                    .fill(Theme.color(for: item.status))
-                                    .frame(width: 6, height: 6)
+                            HStack(spacing: 7) {
+                                StatusGlyphView(status: item.status, size: 10)
 
                                 Text(item.shortDatasetName)
                                     .font(.system(size: 11))
-                                    .foregroundColor(Theme.textPrimary)
+                                    .foregroundColor(Theme.ink)
                                     .lineLimit(1)
                                     .truncationMode(.middle)
 
@@ -100,15 +116,20 @@ struct MenuBarContentView: View {
 
                                 if item.chunks.isParallelized {
                                     Text(item.chunks.progressText)
-                                        .tabularMono(size: 10, weight: .medium)
-                                        .foregroundColor(Theme.textSecondary)
+                                        .tabularMono(size: 10, weight: .semibold)
+                                        .foregroundColor(Theme.ink)
                                 } else {
                                     Text(item.rangeFormatted)
                                         .tabularMono(size: 10)
-                                        .foregroundColor(Theme.textMuted)
+                                        .foregroundColor(Theme.muted)
                                 }
                             }
-                            .padding(.vertical, 3)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 4)
+                            .background(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(Theme.panel)
+                            )
                             .contentShape(Rectangle())
                             .onTapGesture {
                                 BrowserOpener.open(item.webURL)
@@ -120,45 +141,41 @@ struct MenuBarContentView: View {
             case .sessionExpired:
                 Text(lang == .ru ? "Сессия истекла" : "Session expired")
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(Theme.warning)
+                    .foregroundColor(Theme.flagAmber)
                 Button(lang == .ru ? "Войти заново" : "Sign In Again") {
                     openMainWindow()
                     store.openLogin()
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
+                .buttonStyle(MagentaPrimaryButtonStyle(height: 28))
 
             case .needsLogin:
                 Text(lang == .ru ? "Нужен вход в gracia.ai" : "Sign in to gracia.ai")
                     .font(.system(size: 11))
-                    .foregroundColor(Theme.textSecondary)
+                    .foregroundColor(Theme.muted)
                 Button(lang == .ru ? "Открыть вход" : "Open Sign In") {
                     openMainWindow()
                     store.openLogin()
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
+                .buttonStyle(MagentaPrimaryButtonStyle(height: 28))
 
             case .checking:
                 Text(lang == .ru ? "Проверка сессии..." : "Checking session...")
                     .font(.system(size: 11))
-                    .foregroundColor(Theme.textSecondary)
+                    .foregroundColor(Theme.muted)
             }
 
-            Divider().overlay(Theme.border)
+            Rectangle().fill(Theme.line).frame(height: 1)
 
-            HStack {
+            HStack(spacing: 8) {
                 Button(lang == .ru ? "Открыть окно" : "Open Window") {
                     openMainWindow()
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .buttonStyle(GhostControlButtonStyle(height: 28))
 
                 Button(lang == .ru ? "Обновить" : "Refresh") {
                     Task { await store.refreshNow() }
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .buttonStyle(GhostControlButtonStyle(height: 28))
                 .disabled(store.isRefreshing)
 
                 Spacer()
@@ -166,30 +183,36 @@ struct MenuBarContentView: View {
                 Button(lang == .ru ? "Выход" : "Quit") {
                     NSApplication.shared.terminate(nil)
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(.plain)
                 .font(.system(size: 11))
-                .foregroundColor(Theme.textMuted)
+                .foregroundColor(Theme.muted)
             }
         }
-        .padding(12)
-        .frame(width: 310)
-        .background(Theme.surface)
+        .padding(14)
+        .frame(width: 320)
+        .background(Theme.rail)
         .preferredColorScheme(.dark)
     }
 
     private func miniStat(_ label: String, _ value: Int, _ color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: 2) {
             Text(label)
                 .font(.system(size: 9.5))
-                .foregroundColor(Theme.textMuted)
+                .foregroundColor(Theme.muted)
             Text("\(value)")
-                .tabularMono(size: 13, weight: .semibold)
-                .foregroundColor(value > 0 ? color : Theme.textSecondary)
+                .tabularMono(size: 14, weight: .semibold)
+                .foregroundColor(value > 0 ? color : Theme.dim)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(6)
-        .background(Theme.card)
-        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .padding(8)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Theme.panel)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .stroke(Theme.line, lineWidth: 1)
+        )
     }
 
     private func openMainWindow() {

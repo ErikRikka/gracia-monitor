@@ -20,12 +20,12 @@ struct SegmentGridView: View {
     private var lang: ResolvedLanguage { store.lang }
 
     private let columns = [
-        GridItem(.adaptive(minimum: 270, maximum: 380), spacing: 10, alignment: .top)
+        GridItem(.adaptive(minimum: 276, maximum: 390), spacing: 12, alignment: .top)
     ]
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 18) {
+            LazyVStack(alignment: .leading, spacing: 20) {
                 switch store.viewMode {
                 case .byGroup:
                     let sections = store.groupSections
@@ -49,33 +49,37 @@ struct SegmentGridView: View {
                     GroupDatasetsView(store: store)
                 }
             }
-            .padding(16)
+            .padding(18)
         }
     }
 
     private func groupSectionView(_ section: GroupSection) -> some View {
         let isCollapsed = collapseState.collapsedGroupIds.contains(section.id)
 
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
                 Button {
-                    collapseState.toggle(section.id)
+                    withAnimation(Theme.motion) {
+                        collapseState.toggle(section.id)
+                    }
                 } label: {
-                    Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundColor(Theme.textMuted)
-                        .frame(width: 12)
-                }
-                .buttonStyle(.borderless)
+                    HStack(spacing: 8) {
+                        Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundColor(Theme.muted)
+                            .frame(width: 12)
 
-                Text(section.name)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(Theme.textPrimary)
-                    .lineLimit(1)
+                        Text(section.name)
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundColor(Theme.ink)
+                            .lineLimit(1)
+                    }
+                }
+                .buttonStyle(.plain)
 
                 Text("\(section.items.count)")
-                    .tabularMono(size: 11)
-                    .foregroundColor(Theme.textMuted)
+                    .tabularMono(size: 11, weight: .medium)
+                    .foregroundColor(Theme.muted)
 
                 ChunkProgressBar(
                     done: section.doneChunks,
@@ -88,40 +92,45 @@ struct SegmentGridView: View {
                 .frame(maxWidth: 160)
 
                 Text("\(section.doneChunks)/\(section.totalChunks)")
-                    .tabularMono(size: 11, weight: .medium)
-                    .foregroundColor(Theme.textSecondary)
+                    .tabularMono(size: 11, weight: .semibold)
+                    .foregroundColor(Theme.ink)
 
                 Spacer()
 
                 if section.failedChunks > 0 {
                     Text(lang == .ru ? "Ошибок: \(section.failedChunks)" : "Failed: \(section.failedChunks)")
-                        .tabularMono(size: 10, weight: .medium)
-                        .foregroundColor(Theme.statusFailed)
+                        .tabularMono(size: 10, weight: .bold)
+                        .foregroundColor(Theme.ground)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Capsule(style: .continuous).fill(Theme.errorRed))
                 }
 
                 if let groupURL = section.groupWebURL {
                     Button {
                         BrowserOpener.open(groupURL)
                     } label: {
-                        Image(systemName: "arrow.up.right.square")
-                            .font(.system(size: 11))
-                            .foregroundColor(Theme.textMuted)
+                        ExternalArrowShape()
+                            .stroke(Theme.muted, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+                            .frame(width: 12, height: 12)
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.plain)
                     .help(lang == .ru ? "Открыть группу в Chrome" : "Open group in Chrome")
                 }
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .background(Theme.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 7))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Theme.well)
+            )
             .overlay(
-                RoundedRectangle(cornerRadius: 7)
-                    .stroke(Theme.border, lineWidth: 1)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .stroke(Theme.line, lineWidth: 1)
             )
 
             if !isCollapsed {
-                LazyVGrid(columns: columns, spacing: 10) {
+                LazyVGrid(columns: columns, spacing: 12) {
                     ForEach(section.items) { item in
                         SegmentCardView(
                             item: item,
@@ -138,29 +147,29 @@ struct SegmentGridView: View {
     private func statusSectionView(_ section: StatusSection) -> some View {
         let color = Theme.color(for: section.status)
 
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                Circle()
-                    .fill(color)
-                    .frame(width: 8, height: 8)
+                StatusGlyphView(status: section.status, size: 12)
 
                 Text(section.status.title(in: lang))
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(Theme.textPrimary)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundColor(Theme.ink)
 
                 Text("\(section.items.count)")
-                    .tabularMono(size: 11, weight: .medium)
-                    .foregroundColor(color)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 1)
-                    .background(color.opacity(0.14))
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                    .tabularMono(size: 10.5, weight: .bold)
+                    .foregroundColor(section.status == .failed || section.status == .successful ? Theme.ground : color)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(
+                        Capsule(style: .continuous)
+                            .fill(section.status == .failed || section.status == .successful ? color : color.opacity(0.16))
+                    )
 
                 Spacer()
             }
             .padding(.horizontal, 4)
 
-            LazyVGrid(columns: columns, spacing: 10) {
+            LazyVGrid(columns: columns, spacing: 12) {
                 ForEach(section.items) { item in
                     SegmentCardView(
                         item: item,
@@ -177,14 +186,14 @@ struct SegmentGridView: View {
         VStack(spacing: 8) {
             Text(lang == .ru ? "Нет сегментов по текущим фильтрам" : "No segments match the current filters")
                 .font(.system(size: 13, weight: .medium))
-                .foregroundColor(Theme.textSecondary)
+                .foregroundColor(Theme.ink)
             Text(lang == .ru
                 ? "Попробуйте сбросить поиск, выбрать другую группу или отключить «Только мои»."
                 : "Try clearing the search, picking another group, or turning off \"Only mine\".")
-                .font(.system(size: 11))
-                .foregroundColor(Theme.textMuted)
+                .font(.system(size: 11.5))
+                .foregroundColor(Theme.muted)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 64)
+        .padding(.vertical, 68)
     }
 }

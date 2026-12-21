@@ -9,7 +9,7 @@ struct ChunkProgressBar: View {
     let total: Int
     let height: CGFloat
 
-    init(done: Int, running: Int, failed: Int, queued: Int, total: Int, height: CGFloat = 5) {
+    init(done: Int, running: Int, failed: Int, queued: Int, total: Int, height: CGFloat = 6) {
         self.done = done
         self.running = running
         self.failed = failed
@@ -23,31 +23,31 @@ struct ChunkProgressBar: View {
             let safeTotal = max(CGFloat(total), 1)
             let width = geo.size.width
 
-            HStack(spacing: 1) {
+            HStack(spacing: 1.5) {
                 if done > 0 {
                     Rectangle()
-                        .fill(Theme.statusDone)
-                        .frame(width: max(2, width * CGFloat(done) / safeTotal))
+                        .fill(Theme.okGreen)
+                        .frame(width: max(3, width * CGFloat(done) / safeTotal))
                 }
                 if running > 0 {
                     Rectangle()
-                        .fill(Theme.statusRunning)
-                        .frame(width: max(2, width * CGFloat(running) / safeTotal))
+                        .fill(Theme.runningBlue)
+                        .frame(width: max(3, width * CGFloat(running) / safeTotal))
                 }
                 if failed > 0 {
                     Rectangle()
-                        .fill(Theme.statusFailed)
-                        .frame(width: max(2, width * CGFloat(failed) / safeTotal))
+                        .fill(Theme.errorRed)
+                        .frame(width: max(3, width * CGFloat(failed) / safeTotal))
                 }
                 if queued > 0 {
                     Rectangle()
-                        .fill(Theme.statusQueued.opacity(0.45))
+                        .fill(Theme.lineStrong.opacity(0.65))
                         .frame(maxWidth: .infinity)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .background(Theme.border.opacity(0.5))
-            .clipShape(Capsule())
+            .background(Theme.well)
+            .clipShape(Capsule(style: .continuous))
         }
         .frame(height: height)
     }
@@ -80,38 +80,39 @@ struct SegmentCardView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 6) {
-                Circle()
-                    .fill(statusColor)
-                    .frame(width: 7, height: 7)
+        // Double-Bezel: recessed outer shell (#111114, 12px) + concentric inner core (#1a1a1d -> #212126, 9px)
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(alignment: .center, spacing: 7) {
+                StatusGlyphView(status: item.status, size: 12)
 
                 Text(item.shortDatasetName)
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(Theme.textPrimary)
+                    .foregroundColor(Theme.ink)
                     .lineLimit(1)
                     .truncationMode(.middle)
 
                 Spacer(minLength: 4)
 
                 Text(item.status.title(in: language))
-                    .font(.system(size: 10, weight: .medium))
+                    .tabularMono(size: 9.5, weight: .semibold)
                     .foregroundColor(statusColor)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .background(statusColor.opacity(0.14))
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                    .background(
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .fill(statusColor.opacity(0.14))
+                    )
             }
 
             HStack(spacing: 8) {
                 Text(item.rangeFormatted)
                     .tabularMono(size: 11, weight: .medium)
-                    .foregroundColor(Theme.textSecondary)
+                    .foregroundColor(Theme.ink)
 
                 if let alignmentName = item.alignmentName, !alignmentName.isEmpty {
                     Text(alignmentName)
-                        .font(.system(size: 10))
-                        .foregroundColor(Theme.textMuted)
+                        .tabularMono(size: 10)
+                        .foregroundColor(Theme.muted)
                         .lineLimit(1)
                 }
 
@@ -120,7 +121,7 @@ struct SegmentCardView: View {
                 if item.chunks.isParallelized {
                     Text(item.chunks.progressText)
                         .tabularMono(size: 11, weight: .semibold)
-                        .foregroundColor(Theme.textPrimary)
+                        .foregroundColor(Theme.ink)
                 }
             }
 
@@ -131,7 +132,7 @@ struct SegmentCardView: View {
                     failed: item.chunks.failedChunks,
                     queued: item.chunks.queuedChunks,
                     total: item.chunks.totalChunks,
-                    height: 5
+                    height: 6
                 )
             } else {
                 ChunkProgressBar(
@@ -140,26 +141,26 @@ struct SegmentCardView: View {
                     failed: item.displayChunkFailed,
                     queued: item.displayChunkQueued,
                     total: 1,
-                    height: 3
+                    height: 4
                 )
             }
 
             if !item.comment.isEmpty {
                 Text(item.comment)
                     .font(.system(size: 10.5))
-                    .foregroundColor(Theme.textSecondary)
+                    .foregroundColor(Theme.muted)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
 
             if let warningText {
-                HStack(spacing: 5) {
-                    Rectangle()
-                        .fill(Theme.warning)
-                        .frame(width: 2, height: 11)
+                HStack(spacing: 6) {
+                    RoundedRectangle(cornerRadius: 1)
+                        .fill(Theme.flagAmber)
+                        .frame(width: 2.5, height: 12)
                     Text(warningText)
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundColor(Theme.warning)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundColor(Theme.flagAmber)
                         .lineLimit(2)
                 }
                 .padding(.top, 1)
@@ -168,33 +169,32 @@ struct SegmentCardView: View {
             HStack(spacing: 6) {
                 Text(DateFormatting.formatLocalShort(item.updatedAt, language: language))
                     .tabularMono(size: 10)
-                    .foregroundColor(Theme.textMuted)
+                    .foregroundColor(Theme.muted)
 
                 Text(item.creatorUsername)
-                    .font(.system(size: 10))
-                    .foregroundColor(Theme.textMuted)
+                    .tabularMono(size: 10)
+                    .foregroundColor(Theme.dim)
                     .lineLimit(1)
 
                 Spacer()
 
                 if item.hasMint {
                     Text("MINT")
-                        .tabularMono(size: 9, weight: .semibold)
-                        .foregroundColor(Theme.statusDone)
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 1)
-                        .background(Theme.statusDone.opacity(0.12))
-                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                        .tabularMono(size: 9, weight: .bold)
+                        .foregroundColor(Theme.ground)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1.5)
+                        .background(Capsule(style: .continuous).fill(Theme.okGreen))
                 }
 
                 Button {
                     ui.isEditingNote = true
                 } label: {
                     Image(systemName: note.isEmpty ? "note.text" : "note.text.badge.plus")
-                        .font(.system(size: 10))
-                        .foregroundColor(note.isEmpty ? Theme.textMuted : Theme.warning)
+                        .font(.system(size: 10.5))
+                        .foregroundColor(note.isEmpty ? Theme.muted : Theme.flagAmber)
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(.plain)
                 .help(note.isEmpty
                     ? (language == .ru ? "Добавить заметку" : "Add note")
                     : (language == .ru ? "Изменить заметку" : "Edit note"))
@@ -216,22 +216,41 @@ struct SegmentCardView: View {
         }
         .padding(11)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(ui.isHovered ? Theme.cardHover : Theme.card)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(ui.isHovered ? Theme.raised : Theme.surface)
+        )
         .overlay(
-            RoundedRectangle(cornerRadius: 8)
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .stroke(
-                    hasAmberBorder
-                        ? Theme.warning.opacity(ui.isHovered ? 0.9 : 0.65)
-                        : (ui.isHovered ? Theme.borderStrong : Theme.border),
+                    LinearGradient(
+                        colors: [Color.white.opacity(ui.isHovered ? 0.08 : 0.04), Color.clear],
+                        startPoint: .top,
+                        endPoint: .center
+                    ),
                     lineWidth: 1
                 )
         )
+        .padding(3)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Theme.well)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(
+                    hasAmberBorder
+                        ? Theme.flagAmber.opacity(ui.isHovered ? 1.0 : 0.78)
+                        : (ui.isHovered ? Theme.lineStrong : Theme.line),
+                    lineWidth: hasAmberBorder ? 1.5 : 1
+                )
+        )
+        .animation(Theme.motion, value: ui.isHovered)
         .help("\(item.datasetName)\n\(language == .ru ? "Группа" : "Group"): \(item.groupName)\nAPI: \(item.rawStatus)")
         .onHover { hovering in
             ui.isHovered = hovering
         }
-        .contentShape(RoundedRectangle(cornerRadius: 8))
+        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .onTapGesture {
             BrowserOpener.open(item.webURL)
         }

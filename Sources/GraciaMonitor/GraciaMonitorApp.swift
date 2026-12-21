@@ -4,6 +4,7 @@ import GraciaMonitorCore
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
+        FontLoader.registerBundledFonts()
         NSApplication.shared.setActivationPolicy(.regular)
     }
 }

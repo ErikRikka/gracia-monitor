@@ -35,13 +35,14 @@ func drawIcon(size: Int) -> Data {
     let corner = s * 0.22
     let bgPath = CGPath(roundedRect: rect, cornerWidth: corner, cornerHeight: corner, transform: nil)
 
+    // Ghost Finder darkroom base (#0a0a0a -> #141416)
     ctx.saveGState()
     ctx.addPath(bgPath)
     ctx.clip()
 
     let bgColors = [
-        CGColor(red: 0.08, green: 0.095, blue: 0.125, alpha: 1.0),
-        CGColor(red: 0.043, green: 0.051, blue: 0.067, alpha: 1.0)
+        CGColor(red: 0.078, green: 0.078, blue: 0.086, alpha: 1.0),
+        CGColor(red: 0.039, green: 0.039, blue: 0.039, alpha: 1.0)
     ] as CFArray
     if let gradient = CGGradient(colorsSpace: colorSpace, colors: bgColors, locations: [0.0, 1.0]) {
         ctx.drawLinearGradient(
@@ -54,21 +55,38 @@ func drawIcon(size: Int) -> Data {
     ctx.restoreGState()
 
     ctx.addPath(bgPath)
-    ctx.setStrokeColor(CGColor(red: 0.20, green: 0.24, blue: 0.30, alpha: 1.0))
+    ctx.setStrokeColor(CGColor(red: 0.204, green: 0.204, blue: 0.235, alpha: 1.0)) // #34343c
     ctx.setLineWidth(max(1.0, s * 0.015))
     ctx.strokePath()
 
-    // 2x2 minimalist monitoring grid (done, running, queued, done)
-    let tileGap = s * 0.065
+    // 2x2 machined monitor grid with Signal Magenta active tile
+    let tileGap = s * 0.068
     let pad = s * 0.255
     let tileSize = (s - pad * 2 - tileGap) / 2
     let tileRadius = tileSize * 0.24
 
+    // Subtle magenta glow behind top-right active tile
+    let glowCenter = CGPoint(x: pad + tileSize * 1.5 + tileGap, y: pad + tileSize * 1.5 + tileGap)
+    let glowColors = [
+        CGColor(red: 1.0, green: 0.176, blue: 0.573, alpha: 0.36),
+        CGColor(red: 1.0, green: 0.176, blue: 0.573, alpha: 0.0)
+    ] as CFArray
+    if let glow = CGGradient(colorsSpace: colorSpace, colors: glowColors, locations: [0.0, 1.0]) {
+        ctx.drawRadialGradient(
+            glow,
+            startCenter: glowCenter,
+            startRadius: 0,
+            endCenter: glowCenter,
+            endRadius: s * 0.36,
+            options: []
+        )
+    }
+
     let tiles: [(Int, Int, CGColor)] = [
-        (0, 1, CGColor(red: 0.133, green: 0.773, blue: 0.369, alpha: 1.0)), // green
-        (1, 1, CGColor(red: 0.231, green: 0.510, blue: 0.965, alpha: 1.0)), // blue
-        (0, 0, CGColor(red: 0.420, green: 0.447, blue: 0.502, alpha: 0.85)), // gray
-        (1, 0, CGColor(red: 0.961, green: 0.620, blue: 0.043, alpha: 0.95))  // amber
+        (0, 1, CGColor(red: 0.329, green: 0.820, blue: 0.541, alpha: 1.0)), // ok-green #54d18a
+        (1, 1, CGColor(red: 1.000, green: 0.176, blue: 0.573, alpha: 1.0)), // signal magenta #ff2d92
+        (0, 0, CGColor(red: 0.129, green: 0.129, blue: 0.149, alpha: 1.0)), // raised #212126
+        (1, 0, CGColor(red: 0.204, green: 0.204, blue: 0.235, alpha: 1.0))  // line-strong #34343c
     ]
 
     for (col, row, color) in tiles {
