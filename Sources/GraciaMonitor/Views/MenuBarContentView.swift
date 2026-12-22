@@ -3,6 +3,7 @@ import GraciaMonitorCore
 
 private final class MenuBarPopoverState: ObservableObject {
     @Published var hoveredSegmentId: String? = nil
+    @Published var hoveredDismissId: String? = nil
 }
 
 struct MenuBarContentView: View {
@@ -80,7 +81,7 @@ struct MenuBarContentView: View {
                 }
             }
             .padding(12)
-            .frame(width: 382)
+            .frame(width: 388)
             .background(Theme.rail)
             .preferredColorScheme(.dark)
         }
@@ -322,6 +323,7 @@ struct MenuBarContentView: View {
 
     private func segmentRow(_ item: SegmentItem, now: Date) -> some View {
         let isHovered = ui.hoveredSegmentId == item.id
+        let isDismissHovered = ui.hoveredDismissId == item.id
 
         return HStack(spacing: 9) {
             StatusGlyphView(status: item.status, size: 11)
@@ -340,33 +342,40 @@ struct MenuBarContentView: View {
             Spacer(minLength: 6)
 
             HStack(spacing: 7) {
-                ChunkSparkBar(item: item, width: isHovered ? 42 : 52, height: 5.5, language: lang)
+                ChunkSparkBar(item: item, width: 48, height: 5.5, language: lang)
 
                 rowMetric(item)
-                    .frame(width: 38, alignment: .trailing)
+                    .frame(width: 36, alignment: .trailing)
 
-                if isHovered {
-                    HStack(spacing: 5) {
-                        Button {
-                            store.dismiss(item)
-                        } label: {
-                            CrossShape()
-                                .stroke(Theme.muted, style: StrokeStyle(lineWidth: 1.25, lineCap: .round))
-                                .frame(width: 7.5, height: 7.5)
-                                .frame(width: 16, height: 16)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .help(lang == .ru ? "Скрыть сегмент" : "Hide segment")
-
-                        ExternalArrowShape()
-                            .stroke(Theme.muted, style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round))
-                            .frame(width: 9, height: 9)
+                Button {
+                    store.dismiss(item)
+                } label: {
+                    CrossShape()
+                        .stroke(
+                            isDismissHovered ? Theme.ink : (isHovered ? Color(hex: 0x8A8A94) : Color(hex: 0x4A4A55)),
+                            style: StrokeStyle(lineWidth: 1.3, lineCap: .round)
+                        )
+                        .frame(width: 7.5, height: 7.5)
+                        .frame(width: 20, height: 20)
+                        .background(
+                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                .fill(isDismissHovered ? Color(hex: 0x2B2B33) : Color.clear)
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onHover { hovering in
+                    if hovering {
+                        ui.hoveredDismissId = item.id
+                    } else if ui.hoveredDismissId == item.id {
+                        ui.hoveredDismissId = nil
                     }
                 }
+                .help(lang == .ru ? "Скрыть сегмент" : "Hide segment")
             }
         }
-        .padding(.horizontal, 11)
+        .padding(.leading, 11)
+        .padding(.trailing, 8)
         .padding(.vertical, 8.5)
         .background(isHovered ? Theme.raised : Color.clear)
         .contentShape(Rectangle())
@@ -391,7 +400,7 @@ struct MenuBarContentView: View {
 
             if item.status == .inProgress {
                 if item.chunks.failedChunks > 0 {
-                    Text("  ·  ")
+                    Text(" · ")
                         .tabularMono(size: 9.5)
                         .foregroundColor(Theme.dim.opacity(0.75))
                     Text(lang == .ru
@@ -403,7 +412,7 @@ struct MenuBarContentView: View {
                     now: now,
                     thresholdSeconds: store.stalledThreshold.seconds
                 ) {
-                    Text("  ·  ")
+                    Text(" · ")
                         .tabularMono(size: 9.5)
                         .foregroundColor(Theme.dim.opacity(0.75))
                     Text(L10n.stalledWarning(minutes: stalledMin, in: lang))
@@ -412,7 +421,7 @@ struct MenuBarContentView: View {
                 } else {
                     let timing = store.runTiming(for: item, now: now)
                     if let elapsed = timing.elapsedSeconds {
-                        Text("  ·  ")
+                        Text(" · ")
                             .tabularMono(size: 9.5)
                             .foregroundColor(Theme.dim.opacity(0.75))
                         Text(DateFormatting.formatElapsed(elapsed, language: lang))
@@ -420,7 +429,7 @@ struct MenuBarContentView: View {
                             .foregroundColor(Theme.muted)
                     }
                     if let eta = timing.etaSeconds {
-                        Text("  ·  ")
+                        Text(" · ")
                             .tabularMono(size: 9.5)
                             .foregroundColor(Theme.dim.opacity(0.75))
                         Text(DateFormatting.formatETA(eta, language: lang))
