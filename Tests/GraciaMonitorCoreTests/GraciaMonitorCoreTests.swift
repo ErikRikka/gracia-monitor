@@ -401,4 +401,32 @@ struct GraciaMonitorCoreTests {
         #expect(L10n.autoWarning(for: running90m, in: .en, now: base, stalledThresholdSeconds: 45 * 60) == "Stalled 1h")
         #expect(L10n.autoWarning(for: running90m, in: .en, now: base, stalledThresholdSeconds: 120 * 60) == nil)
     }
+
+    @Test("FileCookieStore saves with 0600 permissions, loads, and clears")
+    func fileCookieStorePermissionsAndLifecycle() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("gracia-monitor-tests-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("Gracia Monitor", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempDir.deletingLastPathComponent()) }
+
+        let fileURL = tempDir.appendingPathComponent("session.json")
+        let store = FileCookieStore(fileURL: fileURL)
+
+        #expect(store.loadCookies().isEmpty)
+
+        let expected = ["accessToken": "tok-abc", "refreshToken": "ref-xyz"]
+        try store.saveCookies(expected)
+        #expect(store.loadCookies() == expected)
+
+        let dirAttrs = try FileManager.default.attributesOfItem(atPath: tempDir.path)
+        let fileAttrs = try FileManager.default.attributesOfItem(atPath: fileURL.path)
+        let dirPerm = (dirAttrs[.posixPermissions] as? NSNumber)?.intValue
+        let filePerm = (fileAttrs[.posixPermissions] as? NSNumber)?.intValue
+        #expect(dirPerm == 0o700)
+        #expect(filePerm == 0o600)
+
+        store.clearCookies()
+        #expect(store.loadCookies().isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: fileURL.path))
+    }
 }

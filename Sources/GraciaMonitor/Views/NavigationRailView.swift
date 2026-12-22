@@ -4,6 +4,8 @@ import GraciaMonitorCore
 private final class RailUIState: ObservableObject {
     @Published var hoveredMode: ViewMode?
     @Published var hoveredUtility: String? = nil
+    @Published var isHoveringSignOut = false
+    @Published var isHoveringUpdates = false
     @Published var isSettingsOpen = false
 }
 
@@ -154,90 +156,163 @@ struct NavigationRailView: View {
     }
 
     private var settingsPopover: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if case .authenticated(let user) = store.authState {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(user.username)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(Theme.ink)
-                    if let email = user.email {
-                        Text(email)
-                            .tabularMono(size: 10)
-                            .foregroundColor(Theme.muted)
-                    }
-                }
-                Rectangle().fill(Theme.line).frame(height: 1)
+        let isAuthenticated: Bool = {
+            if case .authenticated = store.authState { return true }
+            return false
+        }()
 
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(lang == .ru ? "АВТООБНОВЛЕНИЕ" : "AUTO-REFRESH")
-                        .tabularMono(size: 9, weight: .semibold)
-                        .foregroundColor(Theme.dim)
-                    HStack(spacing: 4) {
-                        ForEach(RefreshIntervalOption.allCases) { option in
-                            let selected = store.refreshInterval == option
-                            Button {
-                                store.refreshInterval = option
-                            } label: {
-                                Text(option.label(in: lang))
-                                    .tabularMono(size: 10, weight: selected ? .semibold : .regular)
-                                    .foregroundColor(selected ? Theme.ink : Theme.muted)
-                                    .padding(.horizontal, 7)
-                                    .frame(height: 24)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                            .fill(selected ? Color(hex: 0x28101E) : Theme.well)
-                                    )
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                            .stroke(selected ? Color(hex: 0x7A1F52) : Theme.line, lineWidth: 1)
-                                    )
-                            }
-                            .buttonStyle(.plain)
+        return VStack(alignment: .leading, spacing: 12) {
+            // 1. Quiet profile header
+            HStack(alignment: .center, spacing: 8) {
+                if case .authenticated(let user) = store.authState {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(user.username)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundColor(Theme.ink)
+                        if let email = user.email {
+                            Text(email)
+                                .tabularMono(size: 10)
+                                .foregroundColor(Theme.muted)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
                         }
                     }
+
+                    Spacer(minLength: 4)
+
+                    Button {
+                        ui.isSettingsOpen = false
+                        Task { await store.signOut() }
+                    } label: {
+                        Text(lang == .ru ? "Выйти" : "Sign out")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(ui.isHoveringSignOut ? Theme.ink : Theme.muted)
+                            .padding(.vertical, 3)
+                            .padding(.horizontal, 4)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .onHover { ui.isHoveringSignOut = $0 }
+                } else {
+                    Text("Gracia Monitor")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundColor(Theme.ink)
+
+                    Spacer()
+
+                    Button {
+                        ui.isSettingsOpen = false
+                        store.openLogin()
+                    } label: {
+                        Text(lang == .ru ? "Войти" : "Sign in")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(Theme.magenta)
+                            .padding(.vertical, 3)
+                            .padding(.horizontal, 4)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            // 2. Single unified recessed controls card (Variant 01)
+            VStack(spacing: 0) {
+                if isAuthenticated {
+                    settingsRow(lang == .ru ? "Обновление" : "Refresh") {
+                        segmentedTrack(
+                            options: RefreshIntervalOption.allCases,
+                            selected: store.refreshInterval,
+                            label: { option in
+                                if option == .paused {
+                                    return lang == .ru ? "Выкл" : "Off"
+                                }
+                                return option.label(in: lang)
+                            },
+                            onSelect: { store.refreshInterval = $0 }
+                        )
+                    }
+
+                    rowDivider
+
+                    settingsRow(lang == .ru ? "Зависание" : "Stalled") {
+                        segmentedTrack(
+                            options: StalledThresholdOption.allCases,
+                            selected: store.stalledThreshold,
+                            label: { $0.label(in: lang) },
+                            onSelect: { store.stalledThreshold = $0 }
+                        )
+                    }
+
+                    rowDivider
                 }
 
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(lang == .ru ? "ПОРОГ ЗАВИСАНИЯ" : "STALLED THRESHOLD")
-                        .tabularMono(size: 9, weight: .semibold)
-                        .foregroundColor(Theme.dim)
-                    HStack(spacing: 4) {
-                        ForEach(StalledThresholdOption.allCases) { option in
-                            let selected = store.stalledThreshold == option
-                            Button {
-                                store.stalledThreshold = option
-                            } label: {
-                                Text(option.label(in: lang))
-                                    .tabularMono(size: 10, weight: selected ? .semibold : .regular)
-                                    .foregroundColor(selected ? Theme.ink : Theme.muted)
-                                    .padding(.horizontal, 8)
-                                    .frame(height: 24)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                            .fill(selected ? Color(hex: 0x28101E) : Theme.well)
-                                    )
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                            .stroke(selected ? Color(hex: 0x7A1F52) : Theme.line, lineWidth: 1)
-                                    )
+                settingsRow(lang == .ru ? "Язык" : "Language") {
+                    segmentedTrack(
+                        options: AppLanguage.allCases,
+                        selected: store.language,
+                        label: { $0 == .system ? "Auto" : $0.rawValue.uppercased() },
+                        onSelect: { store.language = $0 }
+                    )
+                }
+
+                if isAuthenticated {
+                    rowDivider
+
+                    Toggle(isOn: $store.showCancelled) {
+                        Text(lang == .ru ? "Отменённые" : "Show cancelled")
+                            .font(.system(size: 11.5))
+                            .foregroundColor(Theme.ink)
+                    }
+                    .toggleStyle(DarkroomPillToggleStyle())
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 8)
+                }
+
+                rowDivider
+
+                VStack(alignment: .leading, spacing: 5) {
+                    Toggle(isOn: Binding(
+                        get: { store.launchAtLogin },
+                        set: { store.setLaunchAtLogin($0) }
+                    )) {
+                        Text(lang == .ru ? "Автозапуск" : "Launch at login")
+                            .font(.system(size: 11.5))
+                            .foregroundColor(Theme.ink)
+                    }
+                    .toggleStyle(DarkroomPillToggleStyle())
+
+                    if store.launchAtLoginRequiresApproval {
+                        HStack(spacing: 6) {
+                            Text(lang == .ru ? "Нужно разрешение macOS" : "Approval needed in macOS")
+                                .font(.system(size: 9.5))
+                                .foregroundColor(Theme.flagAmber)
+                            Spacer()
+                            Button(lang == .ru ? "Открыть" : "Login Items") {
+                                LaunchAtLoginService.openSystemSettings()
                             }
                             .buttonStyle(.plain)
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundColor(Theme.ink)
                         }
                     }
-                }
 
-                Toggle(isOn: $store.showCancelled) {
-                    Text(lang == .ru ? "Показывать отменённые" : "Show Cancelled")
-                        .font(.system(size: 11))
-                        .foregroundColor(Theme.ink)
+                    if let err = store.launchAtLoginError {
+                        Text(err)
+                            .font(.system(size: 9.5))
+                            .foregroundColor(Theme.errorRed)
+                            .lineLimit(2)
+                    }
                 }
-                .toggleStyle(DarkroomCheckboxStyle())
+                .padding(.horizontal, 11)
+                .padding(.vertical, 8)
 
-                if !store.hiddenSegments.isEmpty {
+                if isAuthenticated && !store.hiddenSegments.isEmpty {
+                    rowDivider
+
                     HStack {
                         Text(lang == .ru
-                            ? "Скрыто: \(store.hiddenSegments.count)"
-                            : "Hidden: \(store.hiddenSegments.count)")
+                            ? "Скрыто \(store.hiddenSegments.count)"
+                            : "Hidden \(store.hiddenSegments.count)")
                             .tabularMono(size: 10.5)
                             .foregroundColor(Theme.muted)
                         Spacer()
@@ -248,75 +323,124 @@ struct NavigationRailView: View {
                         .font(.system(size: 10.5, weight: .medium))
                         .foregroundColor(Theme.magenta)
                     }
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 8)
                 }
-
-                Rectangle().fill(Theme.line).frame(height: 1)
             }
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color(hex: 0x101013))
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .stroke(Color(hex: 0x222228), lineWidth: 1)
+            )
 
-            VStack(alignment: .leading, spacing: 6) {
-                Text(lang == .ru ? "ЯЗЫК" : "LANGUAGE")
-                    .tabularMono(size: 9, weight: .semibold)
+            // 3. Quiet single-line footer
+            HStack(spacing: 8) {
+                Text("v\(updateManager.currentVersion)")
+                    .tabularMono(size: 10.5)
                     .foregroundColor(Theme.dim)
-                HStack(spacing: 4) {
-                    ForEach(AppLanguage.allCases) { option in
-                        let selected = store.language == option
-                        Button {
-                            store.language = option
-                        } label: {
-                            Text(option == .system ? "Auto" : option.rawValue.uppercased())
-                                .tabularMono(size: 10, weight: selected ? .semibold : .regular)
-                                .foregroundColor(selected ? Theme.ink : Theme.muted)
-                                .padding(.horizontal, 8)
-                                .frame(height: 24)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                        .fill(selected ? Color(hex: 0x28101E) : Theme.well)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                        .stroke(selected ? Color(hex: 0x7A1F52) : Theme.line, lineWidth: 1)
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
 
-            Rectangle().fill(Theme.line).frame(height: 1)
+                Spacer()
 
-            HStack {
-                Button(lang == .ru ? "Проверить обновления" : "Check for Updates") {
+                Button {
                     ui.isSettingsOpen = false
                     Task { await updateManager.checkManually(language: lang) }
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(lang == .ru ? "Проверить обновления" : "Check for updates")
+                            .font(.system(size: 11))
+                        RefreshArrowShape()
+                            .stroke(
+                                ui.isHoveringUpdates ? Theme.ink : Theme.muted,
+                                style: StrokeStyle(lineWidth: 1.35, lineCap: .round, lineJoin: .round)
+                            )
+                            .frame(width: 10, height: 10)
+                    }
+                    .foregroundColor(ui.isHoveringUpdates ? Theme.ink : Theme.muted)
+                    .contentShape(Rectangle())
                 }
-                .buttonStyle(GhostControlButtonStyle(height: 26))
-                Spacer()
-                Text("v\(updateManager.currentVersion)")
-                    .tabularMono(size: 10)
-                    .foregroundColor(Theme.dim)
+                .buttonStyle(.plain)
+                .onHover { ui.isHoveringUpdates = $0 }
             }
+            .padding(.horizontal, 2)
+        }
+        .padding(14)
+        .frame(width: 292)
+        .background(Theme.panel)
+        .onAppear {
+            store.refreshLaunchAtLoginState()
+        }
+    }
 
-            if case .authenticated = store.authState {
-                HStack(spacing: 8) {
-                    Button(lang == .ru ? "Войти заново" : "Sign In Again") {
-                        ui.isSettingsOpen = false
-                        store.openLogin()
-                    }
-                    .buttonStyle(GhostControlButtonStyle(height: 26))
-                    Button(lang == .ru ? "Выйти" : "Sign Out") {
-                        ui.isSettingsOpen = false
-                        Task { await store.signOut() }
-                    }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11))
-                    .foregroundColor(Theme.muted)
-                    Spacer()
+    private var rowDivider: some View {
+        Rectangle()
+            .fill(Color(hex: 0x1E1E24))
+            .frame(height: 1)
+    }
+
+    private func settingsRow<Control: View>(_ title: String, @ViewBuilder control: () -> Control) -> some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.system(size: 11.5))
+                .foregroundColor(Theme.ink)
+                .lineLimit(1)
+            Spacer(minLength: 6)
+            control()
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 8)
+    }
+
+    private func segmentedTrack<T: Identifiable & Equatable>(
+        options: [T],
+        selected: T,
+        label: @escaping (T) -> String,
+        onSelect: @escaping (T) -> Void
+    ) -> some View {
+        HStack(spacing: 0) {
+            ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
+                let isSelected = option == selected
+                let nextSelected = index + 1 < options.count && options[index + 1] == selected
+
+                Button {
+                    onSelect(option)
+                } label: {
+                    Text(label(option))
+                        .tabularMono(size: 10, weight: isSelected ? .semibold : .regular)
+                        .foregroundColor(isSelected ? Theme.ink : Theme.muted)
+                        .padding(.horizontal, 7)
+                        .frame(height: 22)
+                        .background(
+                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                .fill(isSelected ? Color(hex: 0x28101E) : Color.clear)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                .stroke(isSelected ? Color(hex: 0x7A1F52) : Color.clear, lineWidth: 1)
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                if index + 1 < options.count && !isSelected && !nextSelected {
+                    Rectangle()
+                        .fill(Color(hex: 0x26262F))
+                        .frame(width: 1, height: 10)
                 }
             }
         }
-        .padding(14)
-        .frame(width: 246)
-        .background(Theme.panel)
+        .padding(2)
+        .background(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(Color(hex: 0x16161B))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .stroke(Color(hex: 0x26262E), lineWidth: 1)
+        )
     }
 
     private func railButton<Icon: View>(

@@ -109,6 +109,9 @@ final class MonitorStore: ObservableObject {
     @Published var lastUpdatedAt: Date?
     @Published var lastError: String?
     @Published var notes: [String: String]
+    @Published var launchAtLogin: Bool = false
+    @Published var launchAtLoginRequiresApproval: Bool = false
+    @Published var launchAtLoginError: String? = nil
     @Published private(set) var dismissedRecords: [String: DismissedSegmentRecord]
     @Published var stalledThreshold: StalledThresholdOption {
         didSet {
@@ -158,6 +161,25 @@ final class MonitorStore: ObservableObject {
             self.displayLayout = parsedLayout
         } else {
             self.displayLayout = .table
+        }
+        refreshLaunchAtLoginState()
+    }
+
+    func refreshLaunchAtLoginState() {
+        let state = LaunchAtLoginService.currentState()
+        launchAtLogin = (state == .enabled || state == .requiresApproval)
+        launchAtLoginRequiresApproval = (state == .requiresApproval)
+    }
+
+    func setLaunchAtLogin(_ enabled: Bool) {
+        launchAtLoginError = nil
+        do {
+            let state = try LaunchAtLoginService.setEnabled(enabled)
+            launchAtLogin = (state == .enabled || state == .requiresApproval)
+            launchAtLoginRequiresApproval = (state == .requiresApproval)
+        } catch {
+            launchAtLoginError = error.localizedDescription
+            refreshLaunchAtLoginState()
         }
     }
 
@@ -464,13 +486,27 @@ final class MonitorStore: ObservableObject {
         didBootstrap = true
         NotificationService.shared.configure()
 
-        let hasCookies = await apiClient.hasSessionCookies()
+        var hasCookies = await apiClient.hasSessionCookies()
+        var importedFromWebKit = false
+        if !hasCookies {
+            let imported = await WebKitCookieBridge.readGraciaCookies()
+            if !imported.isEmpty {
+                try? await apiClient.replaceCookies(imported)
+                hasCookies = true
+                importedFromWebKit = true
+            }
+        }
         guard hasCookies else {
             authState = .needsLogin
             return
         }
 
         await verifyAndStart()
+        if importedFromWebKit && authState == .sessionExpired {
+            await apiClient.clearSession()
+            await WebKitCookieBridge.clearGraciaCookies()
+            authState = .needsLogin
+        }
     }
 
     func verifyAndStart() async {
@@ -494,7 +530,7 @@ final class MonitorStore: ObservableObject {
 
     func handleLoginCompleted(cookies: [String: String]) async {
         do {
-            try await apiClient.updateCookies(cookies)
+            try await apiClient.replaceCookies(cookies)
             isLoginSheetPresented = false
             await verifyAndStart()
         } catch {
@@ -505,6 +541,7 @@ final class MonitorStore: ObservableObject {
     func signOut() async {
         stopPollingLoop()
         await apiClient.clearSession()
+        await WebKitCookieBridge.clearGraciaCookies()
         segments = []
         filterGroups = []
         credits = nil

@@ -14,7 +14,7 @@ Native macOS app (SwiftUI main window + menu bar) for fast read-only monitoring 
      ```bash
      xattr -cr "/Applications/Gracia Monitor.app"
      ```
-4. Launch **Gracia Monitor** from Applications or Spotlight and sign in with your own `gracia.ai` account inside the built-in login window. Session cookies are stored locally in your macOS Keychain.
+4. Launch **Gracia Monitor** from Applications or Spotlight and sign in with your own `gracia.ai` account inside the built-in login window. Session cookies are stored locally in `~/Library/Application Support/Gracia Monitor/session.json` (`0600` permissions) so updates never trigger Keychain password prompts.
 
 ---
 
@@ -26,12 +26,12 @@ Native macOS app (SwiftUI main window + menu bar) for fast read-only monitoring 
      ```bash
      xattr -cr "/Applications/Gracia Monitor.app"
      ```
-4. Запустите **Gracia Monitor** из Applications или Spotlight и войдите в свой аккаунт `gracia.ai` через встроенное окно. Куки сессии хранятся только локально в вашем macOS Keychain.
+4. Запустите **Gracia Monitor** из Applications или Spotlight и войдите в свой аккаунт `gracia.ai` через встроенное окно. Куки сессии хранятся только локально в `~/Library/Application Support/Gracia Monitor/session.json` (права `0600`), поэтому после обновлений macOS не запрашивает пароль Keychain.
 
 ## Features / Возможности
 
 - Read-only monitoring via `https://market.gracia.ai` (no write operations, no internal URLs).
-- Embedded `WKWebView` sign-in with Keychain cookie storage and automatic single-flight session refresh on `401` / `403`.
+- Embedded `WKWebView` sign-in with private local session storage (`0600`) and automatic single-flight session refresh on `401` / `403`.
 - Auto-refresh every 15 / 20 / 30 seconds (or paused) plus manual refresh.
 - Views: `Monitor` (`Cmd+1`, telemetry table + cards layout with `Active & Attention` focus strip) and `Alerts` (`Cmd+2`, recent failures, failed chunks, and stalled runs with `Dismiss all`).
 - Filters: Only mine, Cancelled, custom searchable group picker, status legend pills, search across names, alignments, comments, and local notes.
@@ -49,9 +49,7 @@ Native macOS app (SwiftUI main window + menu bar) for fast read-only monitoring 
 
 The app checks [GitHub Releases](https://github.com/ErikRikka/gracia-monitor/releases/latest) automatically on launch and every 6 hours, or manually via **Gracia Monitor -> Check for Updates...** (or the gear/user menu).
 
-When an update is available, clicking **Update** downloads `Gracia-Monitor-macos-universal.zip`, verifies its SHA-256 checksum against `checksums.txt` and its code signature, swaps the `.app` bundle in place, and relaunches.
-
-Note: because builds are ad-hoc signed, macOS may occasionally ask once to allow Keychain access again after an update.
+When an update is available, clicking **Update** downloads `Gracia-Monitor-macos-universal.zip`, verifies its SHA-256 checksum against `checksums.txt` and its code signature, swaps the `.app` bundle in place, and relaunches. Session cookies stay intact across updates without Keychain password prompts.
 
 ## Build & Release / Сборка и релиз
 

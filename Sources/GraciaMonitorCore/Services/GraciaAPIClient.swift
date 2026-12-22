@@ -36,7 +36,7 @@ public actor GraciaAPIClient {
     private var cachedCookies: [String: String]
     private var inFlightRefresh: Task<Bool, Never>?
 
-    public init(cookieStore: CookieStoring = KeychainCookieStore(), session: URLSession? = nil) {
+    public init(cookieStore: CookieStoring = FileCookieStore(), session: URLSession? = nil) {
         self.cookieStore = cookieStore
         self.cachedCookies = cookieStore.loadCookies()
         self.decoder = JSONDecoder()
@@ -69,6 +69,12 @@ public actor GraciaAPIClient {
         }
         cachedCookies = merged
         try cookieStore.saveCookies(merged)
+    }
+
+    public func replaceCookies(_ cookies: [String: String]) throws {
+        let filtered = cookies.filter { !$0.value.isEmpty }
+        cachedCookies = filtered
+        try cookieStore.saveCookies(filtered)
     }
 
     public func clearSession() {

@@ -179,6 +179,7 @@ struct MainWindowView: View {
         .sheet(isPresented: $store.isLoginSheetPresented) {
             LoginSheetView(
                 language: lang,
+                clearExistingSessionOnOpen: true,
                 onComplete: { cookies in
                     Task { await store.handleLoginCompleted(cookies: cookies) }
                 },
@@ -338,9 +339,7 @@ struct MainWindowView: View {
             case .needsLogin:
                 authPrompt(
                     title: lang == .ru ? "Подключение к Gracia Orchestrator" : "Connect to Gracia Orchestrator",
-                    subtitle: lang == .ru
-                        ? "Войдите через встроенный браузер. Куки сохранятся локально в macOS Keychain — дальше запросы идут напрямую через URLSession."
-                        : "Sign in using the built-in browser. Session cookies stay locally in macOS Keychain and run directly via URLSession."
+                    subtitle: nil
                 )
 
             case .sessionExpired:
@@ -886,17 +885,19 @@ struct MainWindowView: View {
         .padding(40)
     }
 
-    private func authPrompt(title: String, subtitle: String) -> some View {
+    private func authPrompt(title: String, subtitle: String? = nil) -> some View {
         VStack(spacing: 16) {
             MonitorLogoMark(size: 52, style: .appIcon)
             Text(title)
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundColor(Theme.ink)
-            Text(subtitle)
-                .font(.system(size: 12))
-                .foregroundColor(Theme.muted)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 420)
+            if let subtitle, !subtitle.isEmpty {
+                Text(subtitle)
+                    .font(.system(size: 12))
+                    .foregroundColor(Theme.muted)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 420)
+            }
             Button {
                 store.openLogin()
             } label: {

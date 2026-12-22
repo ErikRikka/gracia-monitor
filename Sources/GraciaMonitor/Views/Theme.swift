@@ -159,3 +159,34 @@ struct DarkroomCheckboxStyle: ToggleStyle {
         .buttonStyle(.plain)
     }
 }
+
+struct DarkroomPillToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button {
+            withAnimation(Theme.motion) {
+                configuration.isOn.toggle()
+            }
+        } label: {
+            HStack(spacing: 8) {
+                configuration.label
+                Spacer(minLength: 8)
+                ZStack(alignment: configuration.isOn ? .trailing : .leading) {
+                    Capsule(style: .continuous)
+                        .fill(configuration.isOn ? Theme.magenta : Color(hex: 0x262630))
+                        .frame(width: 34, height: 18)
+                        .overlay(
+                            Capsule(style: .continuous)
+                                .stroke(Color.white.opacity(configuration.isOn ? 0.14 : 0.06), lineWidth: 1)
+                        )
+                    Circle()
+                        .fill(Color.white)
+                        .frame(width: 14, height: 14)
+                        .padding(2)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contentShape(Rectangle())
+    }
+}

@@ -9,13 +9,14 @@ private final class LoginSheetState: ObservableObject {
 
     init(language: ResolvedLanguage) {
         self.statusText = language == .ru
-            ? "Войдите в аккаунт gracia.ai — сессия сохранится в Keychain"
-            : "Sign in to gracia.ai — your session will be saved in Keychain"
+            ? "Войдите в свой аккаунт gracia.ai"
+            : "Sign in to your gracia.ai account"
     }
 }
 
 struct LoginSheetView: View {
     let language: ResolvedLanguage
+    var clearExistingSessionOnOpen: Bool = false
     let onComplete: ([String: String]) -> Void
     let onCancel: () -> Void
 
@@ -23,10 +24,12 @@ struct LoginSheetView: View {
 
     init(
         language: ResolvedLanguage,
+        clearExistingSessionOnOpen: Bool = false,
         onComplete: @escaping ([String: String]) -> Void,
         onCancel: @escaping () -> Void
     ) {
         self.language = language
+        self.clearExistingSessionOnOpen = clearExistingSessionOnOpen
         self.onComplete = onComplete
         self.onCancel = onCancel
         self._state = StateObject(wrappedValue: LoginSheetState(language: language))
@@ -69,6 +72,7 @@ struct LoginSheetView: View {
 
             GraciaLoginWebView(
                 clearTrigger: state.clearTrigger,
+                clearExistingSessionOnOpen: clearExistingSessionOnOpen,
                 onCookiesCaptured: { cookies in
                     guard !state.isCapturing else { return }
                     state.isCapturing = true
@@ -87,9 +91,10 @@ struct LoginSheetView: View {
 
 private struct GraciaLoginWebView: NSViewRepresentable {
     let clearTrigger: Int
+    let clearExistingSessionOnOpen: Bool
     let onCookiesCaptured: ([String: String]) -> Void
 
-    private static let loginURL = URL(string: "https://gracia.ai/creator-space/training")!
+    private static let loginURL = URL(string: "https://gracia.ai/store")!
 
     func makeCoordinator() -> Coordinator {
         Coordinator(onCookiesCaptured: onCookiesCaptured)
@@ -101,8 +106,17 @@ private struct GraciaLoginWebView: NSViewRepresentable {
 
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = context.coordinator
-        context.coordinator.attach(webView: webView)
-        webView.load(URLRequest(url: Self.loginURL))
+
+        if clearExistingSessionOnOpen {
+            Task { @MainActor in
+                await WebKitCookieBridge.clearGraciaCookies(in: config.websiteDataStore)
+                context.coordinator.attach(webView: webView)
+                webView.load(URLRequest(url: Self.loginURL))
+            }
+        } else {
+            context.coordinator.attach(webView: webView)
+            webView.load(URLRequest(url: Self.loginURL))
+        }
         return webView
     }
 
@@ -111,14 +125,9 @@ private struct GraciaLoginWebView: NSViewRepresentable {
             context.coordinator.lastClearTrigger = clearTrigger
             context.coordinator.resetDelivered()
             let dataStore = nsView.configuration.websiteDataStore
-            let types = WKWebsiteDataStore.allWebsiteDataTypes()
-            dataStore.fetchDataRecords(ofTypes: types) { records in
-                let graciaRecords = records.filter { $0.displayName.lowercased().contains("gracia") }
-                dataStore.removeData(ofTypes: types, for: graciaRecords) {
-                    DispatchQueue.main.async {
-                        nsView.load(URLRequest(url: Self.loginURL))
-                    }
-                }
+            Task { @MainActor in
+                await WebKitCookieBridge.clearGraciaCookies(in: dataStore)
+                nsView.load(URLRequest(url: Self.loginURL))
             }
         }
     }
@@ -128,6 +137,7 @@ private struct GraciaLoginWebView: NSViewRepresentable {
         private weak var webView: WKWebView?
         private var timer: Timer?
         private var didDeliver = false
+        private var didOpenLoginModal = false
         var lastClearTrigger = 0
 
         init(onCookiesCaptured: @escaping ([String: String]) -> Void) {
@@ -141,17 +151,44 @@ private struct GraciaLoginWebView: NSViewRepresentable {
         func attach(webView: WKWebView) {
             self.webView = webView
             timer?.invalidate()
-            timer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
+            timer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in
                 self?.checkCookies()
+                self?.ensureLoginModalOpen()
             }
         }
 
         func resetDelivered() {
             didDeliver = false
+            didOpenLoginModal = false
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             checkCookies()
+            ensureLoginModalOpen()
+        }
+
+        private func ensureLoginModalOpen() {
+            guard !didDeliver, !didOpenLoginModal, let webView else { return }
+            let js = """
+            (() => {
+              if (document.querySelector('input[type="password"]')) return 'open';
+              const candidates = document.querySelectorAll('button, a, [role="button"]');
+              for (const el of candidates) {
+                const text = (el.textContent || '').replace(/\\s+/g, ' ').trim();
+                if (/^log\\s*in(\\s+or\\s+sign\\s*up)?$/i.test(text) && el.offsetParent !== null) {
+                  el.click();
+                  return 'clicked';
+                }
+              }
+              return 'waiting';
+            })();
+            """
+            webView.evaluateJavaScript(js) { [weak self] result, _ in
+                guard let self, let state = result as? String else { return }
+                if state == "open" || state == "clicked" {
+                    self.didOpenLoginModal = true
+                }
+            }
         }
 
         private func checkCookies() {
@@ -170,9 +207,8 @@ private struct GraciaLoginWebView: NSViewRepresentable {
                     graciaCookies[cookie.name] = cookie.value
                 }
 
-                let hasAccess = graciaCookies["accessToken"] != nil
-                let hasRefresh = graciaCookies["refreshToken"] != nil
-                guard hasAccess || hasRefresh else { return }
+                // Require a live accessToken so an orphaned/revoked refreshToken never loops login
+                guard graciaCookies["accessToken"] != nil else { return }
 
                 self.didDeliver = true
                 self.timer?.invalidate()
