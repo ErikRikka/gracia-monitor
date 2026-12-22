@@ -473,13 +473,14 @@ struct MainWindowView: View {
                 }
                 if items.count < 3 {
                     ForEach(0..<(3 - items.count), id: \.self) { _ in
-                        Color.clear.frame(maxWidth: .infinity)
+                        Color.clear.frame(maxWidth: .infinity).frame(height: 1)
                     }
                 }
             }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var singleRowFilterBar: some View {
