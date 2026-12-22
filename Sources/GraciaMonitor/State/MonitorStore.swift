@@ -135,6 +135,7 @@ final class MonitorStore: ObservableObject {
     private let notesStore: NotesStore
     private let dismissedStore: DismissedSegmentsStore
     private let transitionDetector = TransitionDetector()
+    private let telemetryTracker = RunTelemetryTracker()
     private var pollingTask: Task<Void, Never>?
     private var didBootstrap = false
 
@@ -263,14 +264,31 @@ final class MonitorStore: ObservableObject {
     }
 
     var activeBatchProgress: (done: Int, total: Int) {
+        let batch = activeBatchChunks
+        return (batch.done, batch.total)
+    }
+
+    var activeBatchChunks: (done: Int, running: Int, failed: Int, total: Int) {
         let activeItems = visibleSegments.filter { $0.status == .inProgress || $0.status == .queued }
         var done = 0
+        var running = 0
+        var failed = 0
         var total = 0
         for item in activeItems {
             done += item.displayChunkDone
+            running += item.displayChunkRunning
+            failed += item.displayChunkFailed
             total += item.displayChunkTotal
         }
-        return (done, total)
+        return (done, running, failed, total)
+    }
+
+    func runTiming(for item: SegmentItem, now: Date = Date()) -> RunTiming {
+        telemetryTracker.timing(
+            for: item,
+            now: now,
+            stalledThresholdSeconds: stalledThreshold.seconds
+        )
     }
 
     func operationalRank(_ item: SegmentItem) -> Int {
@@ -548,6 +566,7 @@ final class MonitorStore: ObservableObject {
         lastUpdatedAt = nil
         lastError = nil
         transitionDetector.reset()
+        telemetryTracker.reset()
         authState = .needsLogin
     }
 
@@ -574,11 +593,13 @@ final class MonitorStore: ObservableObject {
             let (segsPage, creditsDTO, groupsDTO) = try await (segsTask, creditsTask, groupsTask)
 
             let mapped = segsPage.list.map(SegmentItem.init(dto:))
+            let now = Date()
             self.segments = mapped
             self.credits = creditsDTO
             self.filterGroups = groupsDTO
-            self.lastUpdatedAt = Date()
+            self.lastUpdatedAt = now
             self.lastError = nil
+            telemetryTracker.ingest(segments: mapped, now: now)
 
             // Auto-resurface any dismissed segments whose status or updatedAt changed on the server
             var updatedDismissals = self.dismissedRecords

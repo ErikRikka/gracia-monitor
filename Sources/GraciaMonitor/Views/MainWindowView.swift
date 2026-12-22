@@ -126,29 +126,11 @@ struct MainWindowView: View {
     private var lang: ResolvedLanguage { store.lang }
 
     private var headerTitle: String {
-        store.viewMode.title(in: lang)
-    }
-
-    private var headerSummary: String {
-        switch store.authState {
-        case .authenticated:
-            let active = store.activeCount
-            let failed = store.failedCount
-            if lang == .ru {
-                var parts: [String] = []
-                if active > 0 { parts.append("\(active) в работе") }
-                if failed > 0 { parts.append("\(failed) с ошибкой") }
-                if parts.isEmpty { parts.append("\(store.filteredSegments.count) сегм.") }
-                return parts.joined(separator: " · ")
-            } else {
-                var parts: [String] = []
-                if active > 0 { parts.append("\(active) running") }
-                if failed > 0 { parts.append("\(failed) failed") }
-                if parts.isEmpty { parts.append("\(store.filteredSegments.count) segments") }
-                return parts.joined(separator: " · ")
-            }
-        default:
-            return "market.gracia.ai · read-only"
+        switch store.viewMode {
+        case .monitor:
+            return "Gracia Monitor"
+        case .alerts:
+            return store.viewMode.title(in: lang)
         }
     }
 
@@ -196,16 +178,11 @@ struct MainWindowView: View {
 
     private var headerRow: some View {
         HStack(alignment: .center, spacing: 14) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(headerTitle)
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundColor(Theme.ink)
-
-                Text(headerSummary)
-                    .tabularMono(size: 11)
-                    .foregroundColor(Theme.muted)
-                    .lineLimit(1)
-            }
+            Text(headerTitle)
+                .font(.system(size: 18, weight: .semibold))
+                .tracking(-0.35)
+                .foregroundColor(Theme.ink)
+                .lineLimit(1)
 
             Spacer()
 

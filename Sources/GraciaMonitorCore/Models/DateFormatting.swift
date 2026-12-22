@@ -123,4 +123,34 @@ public enum DateFormatting {
         formatter.maximumFractionDigits = value.rounded() == value ? 0 : 1
         return formatter.string(from: NSNumber(value: value)) ?? String(format: "%.0f", value)
     }
+
+    public static func formatElapsed(_ seconds: TimeInterval, language: ResolvedLanguage = .en) -> String {
+        let clamped = max(0, seconds)
+        if clamped < 60 {
+            return language == .ru ? "<1м" : "<1m"
+        }
+        if clamped < 3600 {
+            let mins = Int(clamped / 60)
+            return language == .ru ? "\(mins)м" : "\(mins)m"
+        }
+        let hours = Int(clamped / 3600)
+        let mins = Int((clamped.truncatingRemainder(dividingBy: 3600)) / 60)
+        if mins == 0 {
+            return language == .ru ? "\(hours)ч" : "\(hours)h"
+        }
+        return language == .ru ? "\(hours)ч \(mins)м" : "\(hours)h \(mins)m"
+    }
+
+    public static func formatETA(_ seconds: TimeInterval, language: ResolvedLanguage = .en) -> String {
+        let mins = max(1, Int((max(0, seconds) / 60).rounded()))
+        if mins < 60 {
+            return language == .ru ? "~\(mins)м" : "~\(mins)m"
+        }
+        let hours = mins / 60
+        let remMins = mins % 60
+        if remMins == 0 {
+            return language == .ru ? "~\(hours)ч" : "~\(hours)h"
+        }
+        return language == .ru ? "~\(hours)ч \(remMins)м" : "~\(hours)h \(remMins)m"
+    }
 }

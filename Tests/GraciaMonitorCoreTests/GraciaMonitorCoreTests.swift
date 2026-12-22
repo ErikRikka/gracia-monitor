@@ -429,4 +429,113 @@ struct GraciaMonitorCoreTests {
         #expect(store.loadCookies().isEmpty)
         #expect(!FileManager.default.fileExists(atPath: fileURL.path))
     }
+
+    @Test("Compares 3-part patch versions accurately")
+    func threePartVersionComparison() {
+        #expect(AppVersion("1.4.1") > AppVersion("1.4"))
+        #expect(AppVersion("1.4.1") < AppVersion("1.5"))
+        #expect(AppVersion("1.4.2") > AppVersion("1.4.1"))
+        #expect(AppVersion("1.4.0") == AppVersion("1.4"))
+    }
+
+    @Test("Formats elapsed and ETA durations in EN and RU")
+    func durationFormatting() {
+        #expect(DateFormatting.formatElapsed(30, language: .en) == "<1m")
+        #expect(DateFormatting.formatElapsed(30, language: .ru) == "<1м")
+        #expect(DateFormatting.formatElapsed(42 * 60, language: .en) == "42m")
+        #expect(DateFormatting.formatElapsed(42 * 60, language: .ru) == "42м")
+        #expect(DateFormatting.formatElapsed(2 * 3600 + 15 * 60, language: .en) == "2h 15m")
+        #expect(DateFormatting.formatElapsed(2 * 3600, language: .ru) == "2ч")
+
+        #expect(DateFormatting.formatETA(20, language: .en) == "~1m")
+        #expect(DateFormatting.formatETA(18 * 60, language: .en) == "~18m")
+        #expect(DateFormatting.formatETA(18 * 60, language: .ru) == "~18м")
+        #expect(DateFormatting.formatETA(90 * 60, language: .en) == "~1h 30m")
+        #expect(DateFormatting.formatETA(120 * 60, language: .ru) == "~2ч")
+    }
+
+    @Test("RunTelemetryTracker returns real-velocity ETA only when frame progress is observed")
+    func telemetryTrackerBehavior() throws {
+        let tracker = RunTelemetryTracker()
+        let t0 = try #require(DateFormatting.parseUTC("2026-12-22T10:00:00Z"))
+
+        let queued = SegmentItem(dto: TrainedSegmentDTO(
+            id: "seg-1",
+            status: "QUEUED",
+            rangeStart: 0,
+            rangeEnd: 1000,
+            childrenCount: 1,
+            childProgress: [
+                ChildProgressDTO(id: "c1", rangeStart: 0, rangeEnd: 1000, status: "QUEUED", lastValidFrame: 0)
+            ],
+            createdAt: "2026-12-22T09:50:00",
+            updatedAt: "2026-12-22T09:59:00"
+        ))
+        tracker.ingest(segments: [queued], now: t0)
+        let queuedTiming = tracker.timing(for: queued, now: t0)
+        #expect(queuedTiming.elapsedSeconds == nil)
+        #expect(queuedTiming.etaSeconds == nil)
+
+        // Transition queued -> inProgress records exact start time; zero frame movement -> no ETA
+        let t1 = t0.addingTimeInterval(60)
+        let runningStart = SegmentItem(dto: TrainedSegmentDTO(
+            id: "seg-1",
+            status: "IN_PROGRESS",
+            rangeStart: 0,
+            rangeEnd: 1000,
+            childrenCount: 1,
+            childProgress: [
+                ChildProgressDTO(id: "c1", rangeStart: 0, rangeEnd: 1000, status: "IN_PROGRESS", lastValidFrame: 0)
+            ],
+            createdAt: "2026-12-22T09:50:00",
+            updatedAt: "2026-12-22T10:01:00"
+        ))
+        tracker.ingest(segments: [runningStart], now: t1)
+        let startTiming = tracker.timing(for: runningStart, now: t1)
+        #expect(startTiming.elapsedSeconds == 0)
+        #expect(startTiming.etaSeconds == nil)
+
+        // Movement observed too quickly (20s < 45s) -> still no ETA
+        let t2 = t1.addingTimeInterval(20)
+        let runningFast = SegmentItem(dto: TrainedSegmentDTO(
+            id: "seg-1",
+            status: "IN_PROGRESS",
+            rangeStart: 0,
+            rangeEnd: 1000,
+            childrenCount: 1,
+            childProgress: [
+                ChildProgressDTO(id: "c1", rangeStart: 0, rangeEnd: 1000, status: "IN_PROGRESS", lastValidFrame: 100)
+            ],
+            createdAt: "2026-12-22T09:50:00",
+            updatedAt: "2026-12-22T10:01:20"
+        ))
+        tracker.ingest(segments: [runningFast], now: t2)
+        let tooSoonTiming = tracker.timing(for: runningFast, now: t2)
+        #expect(tooSoonTiming.elapsedSeconds == 20)
+        #expect(tooSoonTiming.etaSeconds == nil)
+
+        // 200 frames in 100s -> rate 2 frames/s -> 800 remaining -> ETA 400s
+        let t3 = t1.addingTimeInterval(100)
+        let runningSteady = SegmentItem(dto: TrainedSegmentDTO(
+            id: "seg-1",
+            status: "IN_PROGRESS",
+            rangeStart: 0,
+            rangeEnd: 1000,
+            childrenCount: 1,
+            childProgress: [
+                ChildProgressDTO(id: "c1", rangeStart: 0, rangeEnd: 1000, status: "IN_PROGRESS", lastValidFrame: 200)
+            ],
+            createdAt: "2026-12-22T09:50:00",
+            updatedAt: "2026-12-22T10:02:40"
+        ))
+        tracker.ingest(segments: [runningSteady], now: t3)
+        let steadyTiming = tracker.timing(for: runningSteady, now: t3)
+        #expect(steadyTiming.elapsedSeconds == 100)
+        #expect(steadyTiming.etaSeconds == 400)
+
+        // If stalled, ETA must be suppressed
+        let tStalled = t3.addingTimeInterval(46 * 60)
+        let stalledTiming = tracker.timing(for: runningSteady, now: tStalled, stalledThresholdSeconds: 45 * 60)
+        #expect(stalledTiming.etaSeconds == nil)
+    }
 }

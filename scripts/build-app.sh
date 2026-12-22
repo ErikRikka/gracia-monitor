@@ -24,7 +24,8 @@ import re, sys
 parts = re.findall(r"\d+", sys.argv[1])
 major = int(parts[0]) if parts else 1
 minor = int(parts[1].ljust(2, "0")) if len(parts) > 1 else 0
-print(major * 100 + minor)
+patch = int(parts[2]) if len(parts) > 2 else 0
+print((major * 100 + minor) * 100 + patch)
 ' "${VERSION}")"
 
 echo "Building ${APP_NAME} v${VERSION} (build ${BUILD_NUMBER})..."
