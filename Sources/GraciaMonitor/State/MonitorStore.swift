@@ -123,6 +123,16 @@ final class MonitorStore: ObservableObject {
             UserDefaults.standard.set(language.rawValue, forKey: Self.languageDefaultsKey)
         }
     }
+    @Published var tableCollapsedGroupIds: Set<String> {
+        didSet {
+            UserDefaults.standard.set(Array(tableCollapsedGroupIds), forKey: Self.tableCollapsedGroupsDefaultsKey)
+        }
+    }
+    @Published var cardsCollapsedGroupIds: Set<String> {
+        didSet {
+            UserDefaults.standard.set(Array(cardsCollapsedGroupIds), forKey: Self.cardsCollapsedGroupsDefaultsKey)
+        }
+    }
 
     var lang: ResolvedLanguage {
         language.resolved
@@ -131,6 +141,9 @@ final class MonitorStore: ObservableObject {
     private static let languageDefaultsKey = "com.erikrikka.gracia-monitor.language"
     private static let layoutDefaultsKey = "com.erikrikka.gracia-monitor.layout"
     private static let stalledThresholdDefaultsKey = "com.erikrikka.gracia-monitor.stalled-threshold"
+    private static let tableCollapsedGroupsDefaultsKey = "com.erikrikka.gracia-monitor.collapsed-groups.table"
+    private static let cardsCollapsedGroupsDefaultsKey = "com.erikrikka.gracia-monitor.collapsed-groups.cards"
+    private static let legacyCollapsedGroupsDefaultsKey = "com.erikrikka.gracia-monitor.collapsed-groups"
     let apiClient: GraciaAPIClient
     private let notesStore: NotesStore
     private let dismissedStore: DismissedSegmentsStore
@@ -163,7 +176,30 @@ final class MonitorStore: ObservableObject {
         } else {
             self.displayLayout = .table
         }
+        let savedTableCollapsed = UserDefaults.standard.stringArray(forKey: Self.tableCollapsedGroupsDefaultsKey)
+            ?? UserDefaults.standard.stringArray(forKey: Self.legacyCollapsedGroupsDefaultsKey)
+            ?? []
+        self.tableCollapsedGroupIds = Set(savedTableCollapsed)
+        let savedCardsCollapsed = UserDefaults.standard.stringArray(forKey: Self.cardsCollapsedGroupsDefaultsKey) ?? []
+        self.cardsCollapsedGroupIds = Set(savedCardsCollapsed)
         refreshLaunchAtLoginState()
+    }
+
+    func toggleGroupCollapsed(_ groupId: String, for layout: DisplayLayout) {
+        switch layout {
+        case .table:
+            if tableCollapsedGroupIds.contains(groupId) {
+                tableCollapsedGroupIds.remove(groupId)
+            } else {
+                tableCollapsedGroupIds.insert(groupId)
+            }
+        case .cards:
+            if cardsCollapsedGroupIds.contains(groupId) {
+                cardsCollapsedGroupIds.remove(groupId)
+            } else {
+                cardsCollapsedGroupIds.insert(groupId)
+            }
+        }
     }
 
     func refreshLaunchAtLoginState() {

@@ -293,6 +293,8 @@ struct NavigationRailView: View {
                             .buttonStyle(.plain)
                             .font(.system(size: 9.5, weight: .semibold))
                             .foregroundColor(Theme.ink)
+                            .padding(.vertical, 3)
+                            .contentShape(Rectangle())
                         }
                     }
 
@@ -322,6 +324,8 @@ struct NavigationRailView: View {
                         .buttonStyle(.plain)
                         .font(.system(size: 10.5, weight: .medium))
                         .foregroundColor(Theme.magenta)
+                        .padding(.vertical, 3)
+                        .contentShape(Rectangle())
                     }
                     .padding(.horizontal, 11)
                     .padding(.vertical, 8)
@@ -421,9 +425,10 @@ struct NavigationRailView: View {
                             RoundedRectangle(cornerRadius: 5, style: .continuous)
                                 .stroke(isSelected ? Color(hex: 0x7A1F52) : Color.clear, lineWidth: 1)
                         )
-                        .contentShape(Rectangle())
+                        .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                 }
                 .buttonStyle(.plain)
+                .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
 
                 if index + 1 < options.count && !isSelected && !nextSelected {
                     Rectangle()
@@ -488,8 +493,10 @@ struct NavigationRailView: View {
                         .offset(x: -2, y: 2)
                 }
             }
+            .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
         }
         .buttonStyle(.plain)
+        .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
         .onHover { inside in
             ui.hoveredMode = inside ? mode : (ui.hoveredMode == mode ? nil : ui.hoveredMode)
         }

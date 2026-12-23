@@ -39,7 +39,7 @@ struct MenuBarContentView: View {
                 case .authenticated:
                     telemetryHeaderRow
                     let batch = store.activeBatchChunks
-                    if batch.total > 0 {
+                    if batch.total > 1 {
                         batchProgressBar(batch)
                     }
                     segmentListPanel(now: context.date)
@@ -109,7 +109,7 @@ struct MenuBarContentView: View {
 
             Spacer(minLength: 4)
 
-            if batch.total > 0 {
+            if batch.total > 1 {
                 Text("\(batch.done)/\(batch.total)")
                     .tabularMono(size: 10.5, weight: .medium)
                     .foregroundColor(Theme.muted)
@@ -202,9 +202,10 @@ struct MenuBarContentView: View {
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
                         .stroke(isSelected ? Color(hex: 0x7A1F52) : Color.clear, lineWidth: 1)
                 )
-                .contentShape(Rectangle())
+                .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
         .buttonStyle(.plain)
+        .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 
     private func batchProgressBar(_ batch: (done: Int, running: Int, failed: Int, total: Int)) -> some View {
@@ -393,15 +394,15 @@ struct MenuBarContentView: View {
 
     @ViewBuilder
     private func rowSubline(_ item: SegmentItem, now: Date) -> some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 5) {
             Text(item.rangeFormatted)
                 .tabularMono(size: 9.5)
                 .foregroundColor(Theme.dim)
 
             if item.status == .inProgress {
                 if item.chunks.failedChunks > 0 {
-                    Text(" · ")
-                        .tabularMono(size: 9.5)
+                    Text("·")
+                        .font(.system(size: 9.5))
                         .foregroundColor(Theme.dim.opacity(0.75))
                     Text(lang == .ru
                         ? "\(item.chunks.failedChunks) с ошибкой"
@@ -412,8 +413,8 @@ struct MenuBarContentView: View {
                     now: now,
                     thresholdSeconds: store.stalledThreshold.seconds
                 ) {
-                    Text(" · ")
-                        .tabularMono(size: 9.5)
+                    Text("·")
+                        .font(.system(size: 9.5))
                         .foregroundColor(Theme.dim.opacity(0.75))
                     Text(L10n.stalledWarning(minutes: stalledMin, in: lang))
                         .tabularMono(size: 9.5, weight: .medium)
@@ -421,16 +422,16 @@ struct MenuBarContentView: View {
                 } else {
                     let timing = store.runTiming(for: item, now: now)
                     if let elapsed = timing.elapsedSeconds {
-                        Text(" · ")
-                            .tabularMono(size: 9.5)
+                        Text("·")
+                            .font(.system(size: 9.5))
                             .foregroundColor(Theme.dim.opacity(0.75))
                         Text(DateFormatting.formatElapsed(elapsed, language: lang))
                             .tabularMono(size: 9.5)
                             .foregroundColor(Theme.muted)
                     }
                     if let eta = timing.etaSeconds {
-                        Text(" · ")
-                            .tabularMono(size: 9.5)
+                        Text("·")
+                            .font(.system(size: 9.5))
                             .foregroundColor(Theme.dim.opacity(0.75))
                         Text(DateFormatting.formatETA(eta, language: lang))
                             .tabularMono(size: 9.5, weight: .medium)

@@ -1,21 +1,8 @@
 import SwiftUI
 import GraciaMonitorCore
 
-private final class GridCollapseState: ObservableObject {
-    @Published var collapsedGroupIds: Set<String> = []
-
-    func toggle(_ id: String) {
-        if collapsedGroupIds.contains(id) {
-            collapsedGroupIds.remove(id)
-        } else {
-            collapsedGroupIds.insert(id)
-        }
-    }
-}
-
 struct SegmentGridView: View {
     @ObservedObject var store: MonitorStore
-    @StateObject private var collapseState = GridCollapseState()
 
     private var lang: ResolvedLanguage { store.lang }
 
@@ -35,13 +22,13 @@ struct SegmentGridView: View {
     }
 
     private func groupSectionView(_ section: GroupSection) -> some View {
-        let isCollapsed = collapseState.collapsedGroupIds.contains(section.id)
+        let isCollapsed = store.cardsCollapsedGroupIds.contains(section.id)
 
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 Button {
                     withAnimation(Theme.motion) {
-                        collapseState.toggle(section.id)
+                        store.toggleGroupCollapsed(section.id, for: .cards)
                     }
                 } label: {
                     HStack(spacing: 8) {
@@ -55,8 +42,11 @@ struct SegmentGridView: View {
                             .foregroundColor(Theme.ink)
                             .lineLimit(1)
                     }
+                    .padding(.vertical, 4)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .contentShape(Rectangle())
 
                 Text("\(section.items.count)")
                     .tabularMono(size: 11, weight: .medium)
@@ -94,8 +84,11 @@ struct SegmentGridView: View {
                         ExternalArrowShape()
                             .stroke(Theme.muted, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
                             .frame(width: 12, height: 12)
+                            .frame(width: 24, height: 24)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .contentShape(Rectangle())
                     .help(lang == .ru ? "Открыть группу в Chrome" : "Open group in Chrome")
                 }
             }

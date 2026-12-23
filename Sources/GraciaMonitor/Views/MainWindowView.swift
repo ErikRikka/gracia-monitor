@@ -64,8 +64,10 @@ private struct FocusCardView: View {
                                 RoundedRectangle(cornerRadius: 5, style: .continuous)
                                     .stroke(Theme.lineStrong, lineWidth: 1)
                             )
+                            .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                     }
                     .buttonStyle(.plain)
+                    .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                     .help(lang == .ru ? "Скрыть сегмент" : "Hide segment")
                 } else {
                     Text(item.rangeFormatted)
@@ -295,8 +297,10 @@ struct MainWindowView: View {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .stroke(Theme.line, lineWidth: 1)
             )
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(.plain)
+        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .disabled(store.isRefreshing)
         .help(lang == .ru ? "Обновить сейчас (Cmd+R)" : "Refresh now (Cmd+R)")
     }
@@ -377,6 +381,8 @@ struct MainWindowView: View {
                     language: lang,
                     showGroupHeaders: true,
                     stalledThresholdSeconds: store.stalledThreshold.seconds,
+                    collapsedGroupIds: store.tableCollapsedGroupIds,
+                    onToggleGroupCollapse: { store.toggleGroupCollapsed($0, for: .table) },
                     onSaveNote: { text, id in store.setNote(text, for: id) },
                     onDismiss: { item in store.dismiss(item) },
                     onDismissGroup: { section in store.dismissAll(section.items) }
@@ -479,8 +485,11 @@ struct MainWindowView: View {
                         CrossShape()
                             .stroke(Theme.muted, style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
                             .frame(width: 8, height: 8)
+                            .frame(width: 20, height: 20)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .contentShape(Rectangle())
                 }
             }
             .padding(.horizontal, 10)
@@ -550,8 +559,10 @@ struct MainWindowView: View {
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .stroke(Theme.flagAmber.opacity(0.35), lineWidth: 1)
             )
+            .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         }
         .buttonStyle(.plain)
+        .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         .popover(isPresented: $ui.isHiddenPopoverOpen, arrowEdge: .bottom) {
             hiddenSegmentsPopover
         }
@@ -573,6 +584,8 @@ struct MainWindowView: View {
                     .buttonStyle(.plain)
                     .font(.system(size: 10.5, weight: .medium))
                     .foregroundColor(Theme.magenta)
+                    .padding(.vertical, 3)
+                    .contentShape(Rectangle())
                 }
             }
 
@@ -662,8 +675,10 @@ struct MainWindowView: View {
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .stroke(isSelected ? Color(hex: 0x8E215E) : Color.clear, lineWidth: 1)
             )
+            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
         .buttonStyle(.plain)
+        .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 
     private func legendPill(status: EffectiveStatus?, label: String, count: Int?, color: Color) -> some View {
@@ -693,8 +708,10 @@ struct MainWindowView: View {
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .stroke(isSelected ? Color(hex: 0x8E215E) : Theme.line, lineWidth: 1)
             )
+            .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         }
         .buttonStyle(.plain)
+        .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
     }
 
     @ViewBuilder
@@ -729,8 +746,11 @@ struct MainWindowView: View {
                     CrossShape()
                         .stroke(Theme.muted, style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
                         .frame(width: 9, height: 9)
+                        .frame(width: 20, height: 20)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .contentShape(Rectangle())
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
@@ -816,8 +836,11 @@ struct MainWindowView: View {
                     CrossShape()
                         .stroke(Theme.muted, style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
                         .frame(width: 9, height: 9)
+                        .frame(width: 20, height: 20)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .contentShape(Rectangle())
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 8)

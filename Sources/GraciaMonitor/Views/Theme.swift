@@ -104,6 +104,7 @@ struct MagentaPrimaryButtonStyle: ButtonStyle {
                     .fill(Theme.magentaGradient)
                     .brightness(configuration.isPressed ? -0.06 : 0)
             )
+            .contentShape(Capsule(style: .continuous))
             .scaleEffect(configuration.isPressed ? 0.98 : 1.0)
             .animation(Theme.motion, value: configuration.isPressed)
     }
@@ -126,6 +127,7 @@ struct GhostControlButtonStyle: ButtonStyle {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
                     .stroke(configuration.isPressed ? Theme.lineStrong : Theme.line, lineWidth: 1)
             )
+            .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
             .scaleEffect(configuration.isPressed ? 0.985 : 1.0)
             .animation(Theme.motion, value: configuration.isPressed)
     }
@@ -155,8 +157,11 @@ struct DarkroomCheckboxStyle: ToggleStyle {
 
                 configuration.label
             }
+            .padding(.vertical, 3)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .contentShape(Rectangle())
     }
 }
 

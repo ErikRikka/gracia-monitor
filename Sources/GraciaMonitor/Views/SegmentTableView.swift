@@ -78,10 +78,10 @@ struct ChunkSparkBar: View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
                 Capsule(style: .continuous)
-                    .fill(Theme.well)
+                    .fill(Color(hex: 0x2A2A32))
                 Capsule(style: .continuous)
                     .fill(Theme.runningBlue)
-                    .frame(width: max(4, geo.size.width * CGFloat(fraction)))
+                    .frame(width: max(5.5, geo.size.width * CGFloat(fraction)))
             }
         }
     }
@@ -111,18 +111,6 @@ struct ChunkSparkBar: View {
     }
 }
 
-private final class TableCollapseState: ObservableObject {
-    @Published var collapsedGroupIds: Set<String> = []
-
-    func toggle(_ id: String) {
-        if collapsedGroupIds.contains(id) {
-            collapsedGroupIds.remove(id)
-        } else {
-            collapsedGroupIds.insert(id)
-        }
-    }
-}
-
 private final class RowUIState: ObservableObject {
     @Published var isHovered = false
     @Published var isEditingNote = false
@@ -134,11 +122,11 @@ struct SegmentTableView: View {
     let language: ResolvedLanguage
     let showGroupHeaders: Bool
     var stalledThresholdSeconds: TimeInterval = 45 * 60
+    var collapsedGroupIds: Set<String> = []
+    var onToggleGroupCollapse: ((String) -> Void)? = nil
     let onSaveNote: (String, String) -> Void
     var onDismiss: ((SegmentItem) -> Void)? = nil
     var onDismissGroup: ((GroupSection) -> Void)? = nil
-
-    @StateObject private var collapseState = TableCollapseState()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -150,7 +138,7 @@ struct SegmentTableView: View {
                     if showGroupHeaders {
                         ForEach(sections) { section in
                             groupHeaderRow(section)
-                            if !collapseState.collapsedGroupIds.contains(section.id) {
+                            if !collapsedGroupIds.contains(section.id) {
                                 ForEach(Array(section.items.enumerated()), id: \.element.id) { index, item in
                                     SegmentTableRowView(
                                         item: item,
@@ -208,12 +196,12 @@ struct SegmentTableView: View {
     }
 
     private func groupHeaderRow(_ section: GroupSection) -> some View {
-        let isCollapsed = collapseState.collapsedGroupIds.contains(section.id)
+        let isCollapsed = collapsedGroupIds.contains(section.id)
 
         return HStack(spacing: 10) {
             Button {
                 withAnimation(Theme.motion) {
-                    collapseState.toggle(section.id)
+                    onToggleGroupCollapse?(section.id)
                 }
             } label: {
                 HStack(spacing: 7) {
@@ -227,8 +215,11 @@ struct SegmentTableView: View {
                         .foregroundColor(Theme.ink)
                         .lineLimit(1)
                 }
+                .padding(.vertical, 5)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .contentShape(Rectangle())
 
             Text("\(section.doneChunks)/\(section.totalChunks) \(language == .ru ? "чанков" : "chunks")")
                 .tabularMono(size: 10)
@@ -274,8 +265,11 @@ struct SegmentTableView: View {
                     ExternalArrowShape()
                         .stroke(Theme.muted, style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
                         .frame(width: 10, height: 10)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .contentShape(Rectangle())
                 .help(language == .ru ? "Открыть группу в Chrome" : "Open group in Chrome")
             }
         }
@@ -413,8 +407,11 @@ private struct SegmentTableRowView: View {
                         Image(systemName: note.isEmpty ? "note.text" : "note.text.badge.plus")
                             .font(.system(size: 10))
                             .foregroundColor(note.isEmpty ? Theme.muted : Theme.flagAmber)
+                            .frame(width: 20, height: 20)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .contentShape(Rectangle())
                     .popover(isPresented: $ui.isEditingNote, arrowEdge: .bottom) {
                         NoteEditorPopover(
                             title: item.shortDatasetName,

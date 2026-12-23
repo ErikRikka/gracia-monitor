@@ -72,8 +72,10 @@ struct GroupSelectorButton: View {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .stroke(ui.isOpen ? Color(hex: 0x8E215E) : (ui.isHovered ? Theme.lineStrong : Theme.line), lineWidth: 1)
             )
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(.plain)
+        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .onHover { ui.isHovered = $0 }
         .popover(isPresented: $ui.isOpen, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 8) {
@@ -92,8 +94,11 @@ struct GroupSelectorButton: View {
                             CrossShape()
                                 .stroke(Theme.muted, style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
                                 .frame(width: 8, height: 8)
+                                .frame(width: 20, height: 20)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .contentShape(Rectangle())
                     }
                 }
                 .padding(.horizontal, 9)

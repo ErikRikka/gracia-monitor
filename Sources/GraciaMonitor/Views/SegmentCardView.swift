@@ -46,7 +46,7 @@ struct ChunkProgressBar: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .background(Theme.well)
+            .background(Color(hex: 0x2A2A32))
             .clipShape(Capsule(style: .continuous))
         }
         .frame(height: height)
@@ -220,8 +220,11 @@ struct SegmentCardView: View {
                         Image(systemName: note.isEmpty ? "note.text" : "note.text.badge.plus")
                             .font(.system(size: 10.5))
                             .foregroundColor(note.isEmpty ? Theme.muted : Theme.flagAmber)
+                            .frame(width: 20, height: 20)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .contentShape(Rectangle())
                     .help(note.isEmpty
                         ? (language == .ru ? "Добавить заметку" : "Add note")
                         : (language == .ru ? "Изменить заметку" : "Edit note"))
